@@ -970,6 +970,8 @@ fun LecturaPickingScreen(
     }
 
 
+
+
     LaunchedEffect(whsCode, binCode) {
         toWarehouse = whsCode
         text = itemEscaneado
@@ -1320,7 +1322,7 @@ fun LecturaPickingScreen(
                                             "*MAKITA*INGRESA*",
                                             "UBICACION ESPERADA = $ubicacionEscaneada vs $codigoEsperado"
                                         )
-
+//AQUI MODIFICANDO
                                         // ============================================================
                                         // NO PUEDE SUPERAR 12 CARACTERES
                                         // ============================================================
@@ -1800,8 +1802,6 @@ fun LecturaPickingScreen(
                                     "*MAKITA*",
                                     "LARGO DE extractedText: $extractedText"
                                 )
-
-                                //ACA VALIDANDO ITEM IGUAL A LO SCANEADO
 
                                 if (extractedText.trim() != itemCode.trim()) {
 
@@ -2588,7 +2588,7 @@ fun LecturaPickingScreen(
                         Text("Cantidad")
                     },
 
-                    //ACA
+
                     placeholder = {
                         Text(
                             text = "Cantidad",

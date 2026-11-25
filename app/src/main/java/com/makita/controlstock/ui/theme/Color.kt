@@ -20,3 +20,5 @@ val SuccessGreen = Color(0xFF2E7D32)
 val ErrorRed = Color(0xFFD32F2F)
 val MakitaTeal = Color(0xFF00695C)
 val MakitaCeleste = Color(0xFF4FC3F7)
+val MakitaNaranjosuave= Color(0xFFFFF3E0)
+

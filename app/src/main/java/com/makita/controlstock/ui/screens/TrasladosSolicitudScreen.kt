@@ -138,6 +138,8 @@ import com.makita.controlstock.mostrarDialogo
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
+import com.makita.controlstock.session.Sesion
+import com.makita.controlstock.ui.theme.MakitaTeal
 
 
 @Composable
@@ -195,7 +197,7 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
             try {
 
 
-                val resultado = apiService.obtenerTrasladoSolicitud(usuario,"BOD01")
+                val resultado = apiService.obtenerTrasladoSolicitud(usuario, Sesion.bodega)
 
                 withContext(Dispatchers.Main) {
 
@@ -304,30 +306,66 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
         buscarSolicitud()
     }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
 
+
+
+
+    Surface(
+        modifier = Modifier.fillMaxSize()
+    ) {
         val solicitudesFiltradas = solicitudes.filter {
-
             numeroSolicitud.isBlank() ||
                     it.DocNum.toString().contains(numeroSolicitud)
-
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(WindowInsets.statusBars.asPaddingValues())
-                .padding(16.dp)
         ) {
 
-            Text(
-                text = "TRASLADO CON SOLICITUD",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            // ENCABEZADO
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RectangleShape,
+                elevation = CardDefaults.elevatedCardElevation(
+                    defaultElevation = 8.dp
+                ),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MakitaTeal
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            navController.popBackStack()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = Color.White
+                        )
+                    }
+
+                    Text(
+                        text = "Traslado con Solicitud",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // NUMERO DE SOLICITUD
             OutlinedTextField(
                 value = numeroSolicitud,
                 onValueChange = { newValue ->
@@ -345,18 +383,18 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
                             cleanedText
 
                     if (numeroSolicitud.length >= 1 &&
-                        numeroSolicitud != lastNumeroSolicitud) {
+                        numeroSolicitud != lastNumeroSolicitud
+                    ) {
 
                         lastNumeroSolicitud = numeroSolicitud
 
                         coroutineScope.launch {
-
                             delay(120)
 
                             if (numeroSolicitud == lastNumeroSolicitud) {
 
                                 Log.d(
-                                    "*MAKITA*",
+                                    "MAKITA",
                                     "VALIDANDO SOLICITUD -> $numeroSolicitud"
                                 )
 
@@ -365,28 +403,24 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
                         }
                     }
                 },
-
                 label = { Text("N° Solicitud") },
-
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .onFocusChanged {
                         if (it.isFocused) {
                             keyboardController?.hide()
                         }
                     },
-
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done
                 ),
-
                 keyboardActions = KeyboardActions(
                     onDone = {
                         validarSolicitud(numeroSolicitud)
                     }
                 ),
-
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
@@ -402,15 +436,16 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // LISTADO DE SOLICITUDES
             LazyColumn(
                 modifier = Modifier.fillMaxSize()
             ) {
-
                 items(solicitudesFiltradas) { solicitud ->
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                             .padding(vertical = 4.dp)
                             .clickable {
                                 navController.navigate(
@@ -423,54 +458,88 @@ fun TrasladosSolicitudScreen(usuario: String ,  navController: NavController) {
                                             "${solicitud.ToWarehouse}"
                                 )
                             },
+                        shape = RectangleShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color.White
+                        ),
                         elevation = CardDefaults.cardElevation(
                             defaultElevation = 4.dp
                         )
                     ) {
+                        Column {
 
-                        Column(
-                            modifier = Modifier.padding(12.dp)
-                        ) {
+                            // PRIMERA LINEA GRIS: SOLICITUD Y FECHA
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFE0E0E0))
+                                    .padding(
+                                        horizontal = 8.dp,
+                                        vertical = 4.dp
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Solicitud N° ${solicitud.DocNum}",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
 
-                            Text(
-                                text = "Solicitud N° ${solicitud.DocNum}",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            val fechaFormateada = try {
-                                LocalDate.parse(solicitud.DocDate.take(10))
-                                    .format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
-                            } catch (e: Exception) {
-                                solicitud.DocDate
+                                    Text(
+                                        text = try {
+                                            LocalDate.parse(solicitud.DocDate.take(10))
+                                                .format(
+                                                    DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                                                )
+                                        } catch (e: Exception) {
+                                            solicitud.DocDate
+                                        },
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
 
-                            Text(
-                                text = "Fecha: $fechaFormateada"
-                            )
+                            // DETALLE EN FONDO BLANCO
+                            Column(
+                                modifier = Modifier.padding(12.dp)
+                            ) {
 
-                            Text(
-                                text = "Cliente: ${solicitud.CardName ?: ""}"
-                            )
-
-                            Text(
-                                text = "Bodega Origen: ${solicitud.FromWarehouse ?: ""}"
-                            )
-
-                            solicitud.ToWarehouse?.let {
                                 Text(
-                                    text = "Bodega Destino: $it"
+                                    text = "Cliente: ${solicitud.CardName ?: ""}",
+                                    fontSize = 11.sp
                                 )
-                            }
 
+                                Text(
+                                    text = "Bodega Origen: ${solicitud.FromWarehouse ?: ""}",
+                                    fontSize = 11.sp
+                                )
+
+                                solicitud.ToWarehouse?.let {
+                                    Text(
+                                        text = "Bodega Destino: $it - ${solicitud.WhsName ?: ""}",
+                                        fontSize = 11.sp
+                                    )
+
+                                    Text(
+                                        text = "Comentarios: ${solicitud.JrnlMemo ?: ""}",
+                                        fontSize = 11.sp
+                                    )
+
+
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+
 
 
 

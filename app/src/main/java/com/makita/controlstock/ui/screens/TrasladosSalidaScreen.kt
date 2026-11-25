@@ -2,22 +2,10 @@ package com.makita.controlstock.ui.screens
 import android.util.Log
 import androidx.compose.material3.Text
 
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,23 +83,7 @@ import androidx.compose.material.icons.filled.Warehouse
 import androidx.compose.ui.draw.shadow
 import com.makita.controlstock.data.network.ItemMovimiento
 import com.makita.controlstock.data.network.ItemResponse
-import com.makita.controlstock.data.network.LoginSAPRequest
-import com.makita.controlstock.ui.screens.ComprasOrdenesScreen
-import com.makita.controlstock.ui.screens.ComprasRecepcionScreen
-import com.makita.controlstock.ui.screens.ComprasReservaScreen
-import com.makita.controlstock.ui.screens.ConsultasScreen
-import com.makita.controlstock.ui.screens.ComprasScreen
-import com.makita.controlstock.ui.screens.PickingScreen
-import com.makita.controlstock.ui.screens.TrasladosScreen
-import com.makita.controlstock.ui.screens.ConsultaStockScreen
-import com.makita.controlstock.ui.screens.ConsultaStockItemScreen
-import com.makita.controlstock.ui.screens.ConsultaStockBodegaScreen
-import com.makita.controlstock.ui.screens.PickingRecolectaScreen
-import com.makita.controlstock.ui.screens.TrasladosEntradaScreen
-import com.makita.controlstock.ui.screens.TrasladosSalidaScreen
-import com.makita.controlstock.ui.screens.TrasladosSolicitudScreen
-import androidx.compose.ui.draw.blur
-import androidx.compose.animation.core.FastOutSlowInEasing
+
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -135,6 +107,7 @@ import com.makita.controlstock.mostrarDialogo
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.makita.controlstock.session.Sesion
+import kotlinx.coroutines.delay
 
 val fechaHoy = LocalDate.now()
     .format(DateTimeFormatter.ISO_DATE)
@@ -163,6 +136,7 @@ fun TrasladosSalidaScreen(usuario: String) {
         var isLoading by remember { mutableStateOf(false) }
         var errorItem by remember { mutableStateOf<String?>(null) }
         var textFieldValue2 by remember { mutableStateOf("") }
+
 
         var SalidasM by remember {
         mutableStateOf<List<SalidaMercanciaResponse>>(emptyList())
@@ -209,7 +183,7 @@ fun TrasladosSalidaScreen(usuario: String) {
         var mostrarDialogoSinDatos by remember { mutableStateOf(false) }
         var mensajeDialogo by remember { mutableStateOf("") }
         var ubicacionValidada by rememberSaveable { mutableStateOf(false) }
-
+        var validandoUbicacion by remember { mutableStateOf(false) }
 
 
         fun obtenerPendientesdia() {
@@ -267,9 +241,6 @@ fun TrasladosSalidaScreen(usuario: String) {
                 }
             }
         }
-
-
-
 
         fun validarCantidad() {
 
@@ -363,7 +334,6 @@ fun TrasladosSalidaScreen(usuario: String) {
                 }
             }
         }
-
 
         fun validarItem(itemIngresado: String) {
 
@@ -495,11 +465,11 @@ fun TrasladosSalidaScreen(usuario: String) {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(60.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .height(50.dp),
+                        shape = RectangleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFF9800),
-                            contentColor = Color.Black
+                            containerColor = Color(0xFFE65100),
+                            contentColor = Color.White
                         )
                     ) {
                         Icon(
@@ -512,7 +482,7 @@ fun TrasladosSalidaScreen(usuario: String) {
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Text(
-                            "POSICINAMIENTO TRANSITO ",
+                            "POSICINAMIENTO A TRANSITO",
                             fontWeight = FontWeight.Bold,
                             color = Color.Black
                         )
@@ -588,76 +558,132 @@ fun TrasladosSalidaScreen(usuario: String) {
                         value = bodegaOrigen,
                         onValueChange = {},
                         label = { Text("Bodega Origen") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = Color(0xFFFFF9C4),
+                            focusedContainerColor = Color(0xFFFFF9C4)
+                        )
                     )
 
                     OutlinedTextField(
                         value = localOrigen,
                         onValueChange = {},
                         label = { Text("Local Origen") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = Color(0xFFFFF9C4),
+                            focusedContainerColor = Color(0xFFFFF9C4)
+                        )
                     )
                 }
 
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    OutlinedTextField(
-                        value = ubicacionOrigen,
-                        onValueChange = {
-                            ubicacionOrigen = it.uppercase().trim()
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+
+                      OutlinedTextField(
+                          value = ubicacionOrigen,
+                          onValueChange = {
+                              ubicacionOrigen = it.uppercase().trim()
+                              ubicacionValidada = false
+                          },
+                          label = { Text("Ubicacion Origen") },
+                          singleLine = true,
+                          keyboardOptions = KeyboardOptions(
+                              imeAction = ImeAction.Done
+                          ),
+                          keyboardActions = KeyboardActions(
+                              onDone = {
+
+                                  keyboardController?.hide()
+                                  /*
+                                  coroutineScope.launch {
+
+                                      try {
+
+                                          val resp = apiService.validarUbicacionBodega(
+                                              bodegaOrigen,
+                                              ubicacionOrigen
+                                          )
+
+                                          if (resp == "SI") {
+
+                                              ubicacionValidada = true
+
+                                              itemFocusRequester.requestFocus()
+
+                                          } else {
+
+                                              ubicacionValidada = false
+                                              errorMessageUBI = "Ubicacion de origen incorrecta"
+                                              ubicacionOrigen = ""
+                                              showErrorDialogUBI = true
+                                          }
+
+                                      } catch (e: Exception) {
+
+                                          ubicacionValidada = false
+                                          errorMessageUBI = "Error validando ubicación de origen"
+                                          showErrorDialogUBI = true
+                                      }
+                                  }
+                                  */
+                              }
+                          ),
+                          modifier = Modifier
+                              .weight(1f)
+                              .focusRequester(focusRequester)
+                              .onFocusChanged {
+                                  if (it.isFocused) keyboardController?.hide()
+                              },
+                          colors = OutlinedTextFieldDefaults.colors(
+                              unfocusedContainerColor = Color(0xFFFFF9C4),
+                              focusedContainerColor = Color(0xFFFFF9C4)
+                          )
+                      )
+                  }
+
+                LaunchedEffect(ubicacionOrigen) {
+
+                    if (ubicacionOrigen.isBlank() || ubicacionValidada) return@LaunchedEffect
+
+                    delay(400)
+
+                    if (validandoUbicacion) return@LaunchedEffect
+
+                    validandoUbicacion = true
+
+                    try {
+                        val resp = apiService.validarUbicacionBodega(
+                            bodegaOrigen,
+                            ubicacionOrigen
+                        )
+
+                        if (resp == "SI") {
+                            ubicacionValidada = true
+                            keyboardController?.hide()
+                            itemFocusRequester.requestFocus()
+
+                        } else {
                             ubicacionValidada = false
-                        },
-                        label = { Text("Ubicacion Origen") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
+                            errorMessageUBI = "Ubicacion de origen incorrecta"
+                            ubicacionOrigen = ""
+                            showErrorDialogUBI = true
+                        }
 
-                                keyboardController?.hide()
+                    } catch (e: Exception) {
+                        ubicacionValidada = false
+                        errorMessageUBI = "Error validando ubicación de origen"
+                        showErrorDialogUBI = true
 
-                                coroutineScope.launch {
-
-                                    try {
-
-                                        val resp = apiService.validarUbicacionBodega(
-                                            bodegaOrigen,
-                                            ubicacionOrigen
-                                        )
-
-                                        if (resp == "SI") {
-
-                                            ubicacionValidada = true
-
-                                            itemFocusRequester.requestFocus()
-
-                                        } else {
-
-                                            ubicacionValidada = false
-                                            errorMessageUBI = "Ubicacion de origen incorrecta"
-                                            ubicacionOrigen = ""
-                                            showErrorDialogUBI = true
-                                        }
-
-                                    } catch (e: Exception) {
-
-                                        ubicacionValidada = false
-                                        errorMessageUBI = "Error validando ubicación de origen"
-                                        showErrorDialogUBI = true
-                                    }
-                                }
-                            }
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged {
-                                if (it.isFocused) keyboardController?.hide()
-                            }
-                    )
-
+                    } finally {
+                        validandoUbicacion = false
+                    }
+                }
 
 
 

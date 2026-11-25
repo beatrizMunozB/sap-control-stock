@@ -28,14 +28,25 @@ import kotlinx.coroutines.launch
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.input.KeyboardType
 import com.makita.controlstock.data.network.FacturaReservaResponse
 import com.makita.controlstock.data.network.RetrofitClient.apiService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.util.Locale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.makita.controlstock.ui.theme.MakitaTeal
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
 fun ComprasReservaScreen(
@@ -52,6 +63,9 @@ fun ComprasReservaScreen(
     val socioNegocioFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var numeroBL by remember { mutableStateOf("") }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var foliosSeleccionados by remember { mutableStateOf(setOf<String>()) }
+    var facturasSeleccionadas by remember { mutableStateOf(emptyList<FacturaReservaResponse>()) }
 
     fun validarSocioNegocio() {
 
@@ -155,18 +169,13 @@ fun ComprasReservaScreen(
 
             cargando = true
 
-            Log.d(
-                "*MAKITA*",
-                "Buscando facturas de reserva: " +
-                        "numeroFactura=$numeroFactura | " +
-                        "socioNegocio=$socioNegocio | " +
-                        "numAtCard=$numAtCard"
-            )
 
             val resultado = apiService.obtenerFacturasReserva(
                 numeroFactura = numeroFactura.trim(),
                 socioNegocio = socioNegocio.trim(),
-                numAtCard = numAtCard.trim()
+                numAtCard = numAtCard.trim(),
+                numeroBL = numeroBL.trim()
+
             )
 
             if (resultado.success) {
@@ -207,6 +216,7 @@ fun ComprasReservaScreen(
             cargando = false
         }
     }
+
     fun validarNumeroBL() {
 
         if (numeroBL.trim().isEmpty()) {
@@ -262,7 +272,7 @@ fun ComprasReservaScreen(
             modifier = Modifier.fillMaxSize()
         ) {
 
-            // ENCABEZADO
+
 
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -278,7 +288,7 @@ fun ComprasReservaScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
+                        .padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
 
@@ -296,7 +306,7 @@ fun ComprasReservaScreen(
                     }
 
                     Text(
-                        text = "FACTURAS DE RESERVA",
+                        text = "Facturas de Reserva",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -305,12 +315,12 @@ fun ComprasReservaScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 8.dp)
             ) {
 
 
@@ -318,86 +328,274 @@ fun ComprasReservaScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = numeroFactura,
-                        onValueChange = {
-                            numeroFactura = it
-                        },
-                        label = {
-                            Text("DocNum SAP", fontSize = 12.sp)
-                        },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                scope.launch {
-                                    validarNumeroFacturaReserva()
-                                }
-                            }
-                        )
-                    )
+                    // DOCNUM SAP
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFE0E0E0))
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = "DocNum SAP",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
 
-                    OutlinedTextField(
-                        value = socioNegocio,
-                        onValueChange = {
-                            socioNegocio = it.uppercase()
-                        },
-                        label = {
-                            Text("Socio Negocio", fontSize = 12.sp)
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(socioNegocioFocusRequester),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                validarSocioNegocio()
-                            }
-                        )
-                    )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFFFF9C4))
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = numeroFactura,
+                                onValueChange = { texto ->
+                                    val cleanedText = texto
+                                        .replace("\n", "")
+                                        .replace("\r", "")
+                                        .replace("\t", "")
+                                        .take(13)
+
+                                    numeroFactura = cleanedText
+                                },
+                                singleLine = true,
+                                textStyle = MakitaTextStyles.FieldValue,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        keyboardController?.hide()
+                                        if (numeroFactura.isNotBlank()) {
+                                            scope.launch {
+                                                validarNumeroFacturaReserva()
+                                            }
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (numeroFactura.isEmpty()) {
+                                            Text(
+                                                "Ingrese folio",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // SOCIO NEGOCIO
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFE0E0E0))
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = "Socio Negocio",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFFFF9C4))
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = socioNegocio,
+                                onValueChange = { texto ->
+                                    socioNegocio = texto
+                                        .replace("\n", "")
+                                        .replace("\r", "")
+                                        .replace("\t", "")
+                                        .uppercase()
+                                },
+                                singleLine = true,
+                                textStyle = MakitaTextStyles.FieldValue,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        keyboardController?.hide()
+                                        if (socioNegocio.isNotBlank()) {
+                                            validarSocioNegocio()
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(socioNegocioFocusRequester)
+                                    .padding(vertical = 8.dp),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (socioNegocio.isEmpty()) {
+                                            Text(
+                                                "Ingrese Proveedor",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
 
                 // FILA 2
+
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = numAtCard,
-                        onValueChange = {
-                            numAtCard = it
-                        },
-                        label = {
-                            Text("Nro Referencia", fontSize = 12.sp)
-                        },
-                        singleLine = true,
+                    // NRO REFERENCIA
+                    Column(
                         modifier = Modifier.weight(1f)
-                    )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFE0E0E0))
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = "Nro Referencia",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
 
-                    OutlinedTextField(
-                        value = numeroBL,
-                        onValueChange = {
-                            numeroBL = it
-                        },
-                        label = {
-                            Text("Nro. de BL", fontSize = 12.sp)
-                        },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                scope.launch {
-                                    validarNumeroBL()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFFFF9C4))
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = numAtCard,
+                                onValueChange = { texto ->
+                                    numAtCard = texto
+                                        .replace("\n", "")
+                                        .replace("\r", "")
+                                        .replace("\t", "")
+                                },
+                                singleLine = true,
+                                textStyle = MakitaTextStyles.FieldValue,
+                                keyboardOptions = KeyboardOptions(
+                                    imeAction = ImeAction.Done
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (numAtCard.isEmpty()) {
+                                            Text(
+                                                "Ingrese numero",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
                                 }
-                            }
-                        )
-                    )
+                            )
+                        }
+                    }
+
+                    // NRO. DE BL
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFE0E0E0))
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = "Nro. de BL",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFFFF9C4))
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = numeroBL,
+                                onValueChange = { texto ->
+                                    numeroBL = texto
+                                        .replace("\n", "")
+                                        .replace("\r", "")
+                                        .replace("\t", "")
+                                        .uppercase()
+                                },
+                                singleLine = true,
+                                textStyle = MakitaTextStyles.FieldValue,
+                                keyboardOptions = KeyboardOptions(
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        keyboardController?.hide()
+
+                                        if (numeroBL.isNotBlank()) {
+                                            scope.launch {
+                                                validarNumeroBL()
+                                            }
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (numeroBL.isEmpty()) {
+                                            Text(
+                                                "Ingrese nro BL",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -408,35 +606,6 @@ fun ComprasReservaScreen(
                 ) {
 
 
-
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                buscarFacturasReserva()
-                            }
-                        },
-                        enabled = !cargando,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(45.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF4FC3F7)
-                        ),
-                        shape = RectangleShape
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Buscar"
-                        )
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        Text(
-                            text = if (cargando) "BUSCANDO..." else "BUSCAR"
-                        )
-                    }
-
-                    // BOTÓN LIMPIAR
                     OutlinedButton(
                         onClick = {
                             numeroFactura = ""
@@ -451,58 +620,99 @@ fun ComprasReservaScreen(
                         enabled = !cargando,
                         modifier = Modifier
                             .weight(1f)
-                            .height(45.dp),
+                            .height(40.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF4FC3F7)
+                            containerColor = Color(0xFF4FC3F7),
+                            contentColor = Color.White
                         ),
                         shape = RectangleShape
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Clear,
+                            imageVector = Icons.Default.CleaningServices,
                             contentDescription = "Limpiar"
                         )
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        Text("LIMPIAR")
+                        Text("LIMPIAR" ,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
+
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                buscarFacturasReserva()
+                            }
+                        },
+                        enabled = !cargando,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF00695C)
+                        ),
+                        shape = RectangleShape
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Buscar"
+                        )
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text(
+                            text = if (cargando) "BUSCANDO..." else "BUSCAR",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // BOTÓN LIMPIAR
+
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // LISTA DE FACTURAS DE RESERVA
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f)
-                ) {
 
+
+
+                // LISTA DE FACTURAS DE RESERVA
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
                     items(facturas) { item ->
+
+                        val folio = item.DocNum.toString()
+                        val seleccionado = foliosSeleccionados.contains(folio)
 
                         ElevatedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = 4.dp,
-                                    vertical = 4.dp
-                                )
-                                .clickable {
-                                    navController.navigate(
-                                        "detalleFacturaReserva/${item.DocEntry}/${item.DocNum}"
-                                    )
-                                },
+                                    horizontal = 3.dp,
+                                    vertical = 3.dp
+                                ),
                             elevation = CardDefaults.elevatedCardElevation(
-                                defaultElevation = 5.dp
+                                defaultElevation = 4.dp
                             ),
                             colors = CardDefaults.elevatedCardColors(
                                 containerColor = Color.White
                             )
                         ) {
-
                             Column(
                                 modifier = Modifier.padding(12.dp)
                             ) {
 
-
+                                // ENCABEZADO CON CHECKBOX
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -540,77 +750,135 @@ fun ComprasReservaScreen(
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold
                                         )
+
+                                        Checkbox(
+                                            checked = facturasSeleccionadas.any {
+                                                it.DocEntry == item.DocEntry
+                                            },
+                                            onCheckedChange = { marcado ->
+                                                facturasSeleccionadas =
+                                                    if (marcado) {
+                                                        facturasSeleccionadas + item
+                                                    } else {
+                                                        facturasSeleccionadas.filter {
+                                                            it.DocEntry != item.DocEntry
+                                                        }
+                                                    }
+                                            }
+                                        )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                                // RESTO DE LA TARJETA: NAVEGACIÓN AL DETALLE
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            navController.navigate(
+                                                "detalleFacturaReserva/${item.DocEntry}/${item.DocNum}"
+                                            )
+                                        }
+                                ) {
 
-                                Text(
-                                    text = "Referencia: ${item.NumAtCard ?: ""}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    Spacer(modifier = Modifier.height(6.dp))
 
-                                Text(
-                                    text = "${item.CardCode ?: ""} - ${item.CardName ?: ""}",
-                                    fontSize = 14.sp
-                                )
+                                    SelectionContainer {
+                                        Text(
+                                            text = "Referencia: ${item.NumAtCard ?: ""}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
 
+                                    Text(
+                                        text = "${item.CardCode ?: ""} - ${item.CardName ?: ""}",
+                                        fontSize = 14.sp
+                                    )
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Text(
-                                    text = "BL: ${item.U_BL ?: ""}",
-                                    fontSize = 13.sp
-                                )
+                                    SelectionContainer {
+                                        Text(
+                                            text = "BL: ${item.U_BL ?: ""}",
+                                            fontSize = 13.sp
+                                        )
+                                    }
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Text(
-                                    text = "Contenedor: ${item.U_Contenedor ?: ""}",
-                                    fontSize = 13.sp
-                                )
+                                    Text(
+                                        text = "Contenedor: ${item.U_Contenedor ?: ""}",
+                                        fontSize = 13.sp
+                                    )
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Text(
-                                    text = "Invoice: ${item.U_InvoiceNo ?: ""}",
-                                    fontSize = 13.sp
-                                )
+                                    Text(
+                                        text = "Invoice: ${item.U_InvoiceNo ?: ""}",
+                                        fontSize = 13.sp
+                                    )
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Text(
-                                    text = "Referencia: ${item.U_BL ?: ""}",
-                                    fontSize = 13.sp
-                                )
+                                    Text(
+                                        text = "Referencia: ${item.U_BL ?: ""}",
+                                        fontSize = 13.sp
+                                    )
 
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = item.JrnlMemo ?: "",
+                                        fontSize = 13.sp
+                                    )
 
-                                Text(
-                                    text = item.JrnlMemo ?: "",
-                                    fontSize = 13.sp
-                                )
+                                    Spacer(modifier = Modifier.height(4.dp))
 
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Text(
-                                    text = "Total: ${
-                                        NumberFormat.getNumberInstance(Locale("es", "CL"))
-                                            .apply {
-                                                minimumFractionDigits = 0
-                                                maximumFractionDigits = 0
-                                            }
-                                            .format(item.DocTotal?.toDoubleOrNull() ?: 0.0)
-                                    }",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    Text(
+                                        text = "Total: ${
+                                            NumberFormat.getNumberInstance(Locale("es", "CL"))
+                                                .apply {
+                                                    minimumFractionDigits = 0
+                                                    maximumFractionDigits = 0
+                                                }
+                                                .format(item.DocTotal?.toDoubleOrNull() ?: 0.0)
+                                        }",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                // BOTÓN CONTINUAR FIJO EN LA PARTE INFERIOR
+                Button(
+                    onClick = {
+                        val docEntries = facturasSeleccionadas.joinToString(",") {
+                            it.DocEntry.toString()
+                        }
+
+                        val docNums = facturasSeleccionadas.joinToString(",") {
+                            it.DocNum.toString()
+                        }
+
+                        val numeroBL = facturasSeleccionadas.first().U_BL.orEmpty()
+
+                        navController.navigate(
+                            "detalleFacturaReserva/$docEntries/$docNums/$numeroBL"
+                        )
+                    },
+                    enabled = facturasSeleccionadas.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 8.dp)
+                        .height(48.dp),
+                    shape = RectangleShape
+                ) {
+                    Text("CONTINUAR (${facturasSeleccionadas.size})")
+                }
+
             }
         }
     }

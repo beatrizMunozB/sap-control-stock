@@ -276,7 +276,9 @@ data class SolicitudCabeceraResponse(
     val CardCode: String?,
     val CardName: String?,
     val FromWarehouse: String?,
-    val ToWarehouse: String?
+    val ToWarehouse: String?,
+    val WhsName: String?,
+    val JrnlMemo: String?
 )
 
 
@@ -368,11 +370,10 @@ data class RegistrarPickingCapturaRequest(
 )
 
 
-
-
-
-
-
+data class ObtenerDetalleFacturaReservaResponse(
+    val success: Boolean,
+    val data: List<FacturaReservaDetalleResponse>?
+)
 
 
 
@@ -436,7 +437,8 @@ data class SolicitudDetalleItem(
     val LineNum: Int,
     val ItemCode: String,
     val Dscription: String,
-    val Quantity: Double
+    val Quantity: Double,
+    val CantidadCapturada: Double
 )
 
 
@@ -542,20 +544,18 @@ data class SolicitudLecturaResponse(
 data class RegistrarCapturaSolicitudRequest(
     val idCabecera: Int,
     val itemCode: String,
-
     val fromWhsCode: String,
     val toWhsCode: String,
-
     val binAbsOrigen: Int?,
     val binCodeOrigen: String,
-
     val binAbsDestino: Int?,
     val binCodeDestino: String,
-
     val serieDesde: String,
     val serieHasta: String,
     val codigoEAN: String,
-    val usuario: String
+    val usuario: String,
+    val tipoItem: String,
+    val cantidad: Int
 )
 
 
@@ -935,8 +935,9 @@ data class DetalleIngresoMercanciaSQLResponse(
 
 
 data class CrearIngresoMercanciaCabeceraRequest(
-    val docEntrySAP: Int,
-    val docNumSAP: Int,
+    val docEntrySAP: List<Int>,
+    val docNumSAP: List<Int>,
+    val numeroBL: String,
     val cardCode: String?,
     val cardName: String?,
     val usuario: String?
@@ -1336,17 +1337,85 @@ data class ConfirmarUbicacionPosicionamientoRecepcionData(
     val binCodeEntry: Int
 )
 
+data class ValidarArticuloSolicitudRequest(
+    val idCabecera: Int,
+    val itemCode: String
+)
 
+data class ValidarArticuloSolicitudResponse(
+    val status: Int?,
+    val success: Boolean,
+    val message: String?
+)
+
+data class ObtenerCapturasSolicitudResponse(
+    val success: Boolean,
+    val message: String?,
+    val data: List<CapturaSolicitudResponse> = emptyList()
+)
+
+data class CapturaSolicitudResponse(
+    val IdCaptura: Int,
+    val IdDetalle: Int,
+    val ItemCode: String,
+    val ItemName: String?,
+    val CantidadSolicitada: Double,
+    val CantidadCapturada: Double,
+    val Cantidad: Int,
+    val NumeroSerie: String?,
+    val FromWhsCode: String?,
+    val BarCodeOrigen: String?,
+    val ToWhsCode: String?,
+    val BarCodeDestino: String?,
+    val Usuario: String,
+    val FechaCaptura: String,
+    val Procesado: Boolean,
+    val IdCabecera: Int,
+    val DocNumOWTQ: Int,
+    val Estado: String,
+    val DocEntryOWTR: Int?,
+    val DocNumOWTR: Int?
+)
+
+data class EliminarCapturaSolicitudResponse(
+    val status: Int? = null,
+    val success: Boolean,
+    val message: String?,
+    val idCaptura: Int? = null,
+    val idCabecera: Int? = null,
+    val cantidadEliminada: Int? = null
+)
 
 
 interface ApiService
 {
 
+    @DELETE("api/eliminar-captura-solicitud/{idCaptura}")
+    suspend fun eliminarCapturaSolicitud(
+        @Path("idCaptura") idCaptura: Int
+    ): EliminarCapturaSolicitudResponse
+
+
+    @DELETE("api/eliminar-todas-capturas-solicitud/{idCabecera}")
+    suspend fun eliminarTodasCapturasSolicitud(
+        @Path("idCabecera") idCabecera: Int
+    ): EliminarCapturaSolicitudResponse
+
+    @GET("api/obtener-capturas-solicitud/{docEntryOWTQ}")
+    suspend fun obtenerCapturasSolicitud(
+        @Path("docEntryOWTQ") docEntryOWTQ: Int
+    ): ObtenerCapturasSolicitudResponse
+
+
+    @POST("api/validar-articulo-solicitud")
+    suspend fun validarArticuloSolicitud(
+        @Body request: ValidarArticuloSolicitudRequest
+    ): Response<ValidarArticuloSolicitudResponse>
+
     @POST("api/registrarPosicionamientoRecepcion")
     suspend fun registrarPosicionamientoRecepcion(
         @Body request: RegistrarPosicionamientoRecepcionRequest
     ): RegistrarPosicionamientoRecepcionResponse
-
 
 
     @POST("api/confirmarUbicacionPosicionamientoRecepcion")
@@ -1448,10 +1517,11 @@ interface ApiService
         @Path("docEntrySAP") docEntrySAP: Int
     ): ObtenerDetalleIngresoMercanciaSQLApiResponse
 
-    @GET("api/obtenerDetalleFacturaReserva/{docEntrySAP}")
+
+    @GET("api/obtenerDetalleFacturaReserva")
     suspend fun obtenerDetalleFacturaReserva(
-        @Path("docEntrySAP") docEntrySAP: Int
-    ): FacturaReservaDetalleApiResponse
+        @Query("docEntries") docEntries: String
+    ): ObtenerDetalleFacturaReservaResponse
 
     @GET("api/obtenerFacturasReserva")
     suspend fun obtenerFacturasReserva(

@@ -319,7 +319,7 @@ fun LecturaIngresoMercanciaScreen(
 
             Log.d(
                 "*MAKITA*",
-                "RESPUESTA VALIDAR ARTÍCULO | " +
+                "RESPUESTA VALIDAR ITEM | " +
                         "success=${respuesta.success} | " +
                         "valida=${respuesta.valida} | " +
                         "message=${respuesta.message} | " +
@@ -347,7 +347,6 @@ fun LecturaIngresoMercanciaScreen(
                 }
 
                 mostrarAviso = true
-
 
 
                 Log.d(
@@ -938,9 +937,6 @@ fun LecturaIngresoMercanciaScreen(
                         }
                     }
 
-
-
-
                     if (articuloValidado) {
 
                 //  BOTON REGISTRAR CAPTURA
@@ -960,11 +956,12 @@ fun LecturaIngresoMercanciaScreen(
                             }
 
                             if (
+                                !tipoItem.trim().uppercase().contains("HERRAMIENTAS") &&
                                 !tipoItem.trim().uppercase().contains("REPUESTOS") &&
                                 !tipoItem.trim().uppercase().contains("ACCESORIOS")
                             ) {
                                 mensajeError =
-                                    "Este tipo de artículo requiere un flujo de registro específico: $tipoItem"
+                                    "Este tipo de iten requiere un flujo de registro específico: $tipoItem"
                                 return@Button
                             }
 

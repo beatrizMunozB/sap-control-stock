@@ -457,7 +457,6 @@ fun ConsultaStockScreen(navController: NavController) {
         Spacer(modifier = Modifier.height(10.dp))
 
 
-
         if (mostrarDialogoWifiError) {
 
             AlertDialog(

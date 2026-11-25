@@ -154,6 +154,7 @@ import com.makita.controlstock.ui.screens.LecturaIngresoMercanciaScreen
 import com.makita.controlstock.ui.screens.LecturaOrdenCompraScreen
 import com.makita.controlstock.ui.screens.LecturaPosicionamientoRecepcionScreen
 import com.makita.controlstock.ui.screens.RevisarIngresoMercanciaScreen
+import com.makita.controlstock.ui.screens.RevisarSolicitudTrasladoScreen
 import com.makita.controlstock.ui.screens.StockItemOrdenCompraScreen
 import com.makita.controlstock.ui.screens.TrasladoInmediatoScreen
 import com.makita.controlstock.ui.theme.MakitaRed
@@ -192,7 +193,7 @@ fun LoadingIcon() {
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
+            animation = tween(400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = ""
@@ -323,6 +324,7 @@ fun AppNavigation() {
             )
         }
 
+        /*
         composable(
             route = "detalleFacturaReserva/{docEntrySAP}/{docNum}",
             arguments = listOf(
@@ -347,6 +349,68 @@ fun AppNavigation() {
                 docNum = docNum
             )
         }
+       */
+
+
+
+        composable(
+            route = "detalleFacturaReserva/{docEntrySAP}/{docNum}/{numeroBL}",
+            arguments = listOf(
+                navArgument("docEntrySAP") {
+                    type = NavType.StringType
+                },
+                navArgument("docNum") {
+                    type = NavType.StringType
+                },
+                navArgument("numeroBL") {
+                    type = NavType.StringType
+                }
+            )
+        ) { backStackEntry ->
+
+            val docEntrySAP = backStackEntry.arguments
+                ?.getString("docEntrySAP")
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
+
+            val docNum = backStackEntry.arguments
+                ?.getString("docNum")
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
+
+            val numeroBL = backStackEntry.arguments
+                ?.getString("numeroBL")
+                ?: ""
+
+            DetalleFacturaReservaScreen(
+                navController = navController,
+                docEntrySAP = docEntrySAP,
+                docNum = docNum,
+                numeroBL = numeroBL
+            )
+        }
+
+
+
+        composable(
+            route = "revisarSolicitudTraslado/{docEntrySAP}/{docNum}"
+        ) { backStackEntry ->
+
+            val docEntrySAP = backStackEntry.arguments
+                ?.getString("docEntrySAP")?.toIntOrNull() ?: 0
+
+            val docNum = backStackEntry.arguments
+                ?.getString("docNum")?.toIntOrNull() ?: 0
+
+            RevisarSolicitudTrasladoScreen(
+                navController = navController,
+                docEntrySAP = docEntrySAP,
+                docNum = docNum
+            )
+        }
+
 
 
         composable(
@@ -1125,7 +1189,8 @@ fun PantallaLogin(navController: NavController) {
                         coroutineScope.launch {
                             try {
                                 isLoading = true
-                                delay(800)
+
+                                delay(200)
 
                                 val response = apiService.loginSAP(
                                     LoginSAPRequest(
@@ -1407,7 +1472,7 @@ fun SecondScreen(navController: NavController) {
                 horizontalArrangement =Arrangement.Start
             ) {
                 Text(
-                    text = "Usuario SAP: ",
+                    text = "Usuario: ",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Normal
                 )

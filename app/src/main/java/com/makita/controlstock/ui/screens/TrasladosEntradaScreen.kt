@@ -96,23 +96,6 @@ import androidx.compose.material.icons.filled.Warehouse
 import androidx.compose.ui.draw.shadow
 import com.makita.controlstock.data.network.ItemMovimiento
 import com.makita.controlstock.data.network.ItemResponse
-import com.makita.controlstock.data.network.LoginSAPRequest
-import com.makita.controlstock.ui.screens.ComprasOrdenesScreen
-import com.makita.controlstock.ui.screens.ComprasRecepcionScreen
-import com.makita.controlstock.ui.screens.ComprasReservaScreen
-import com.makita.controlstock.ui.screens.ConsultasScreen
-import com.makita.controlstock.ui.screens.ComprasScreen
-import com.makita.controlstock.ui.screens.PickingScreen
-import com.makita.controlstock.ui.screens.TrasladosScreen
-import com.makita.controlstock.ui.screens.ConsultaStockScreen
-import com.makita.controlstock.ui.screens.ConsultaStockItemScreen
-import com.makita.controlstock.ui.screens.ConsultaStockBodegaScreen
-import com.makita.controlstock.ui.screens.PickingRecolectaScreen
-import com.makita.controlstock.ui.screens.TrasladosEntradaScreen
-import com.makita.controlstock.ui.screens.TrasladosSalidaScreen
-import com.makita.controlstock.ui.screens.TrasladosSolicitudScreen
-import androidx.compose.ui.draw.blur
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -137,6 +120,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.makita.controlstock.data.network.SalidaMercanciaResponse
 import com.makita.controlstock.session.Sesion
+import kotlinx.coroutines.delay
 
 
 @Composable
@@ -207,6 +191,7 @@ fun TrasladosEntradaScreen(usuario: String) {
     var mostrarDialogoSinDatos by remember { mutableStateOf(false) }
     var mensajeDialogo by remember { mutableStateOf("") }
     var ubicacionValidada by rememberSaveable { mutableStateOf(false) }
+    var validandoUbicacion by remember { mutableStateOf(false) }
 
 
 
@@ -258,9 +243,6 @@ fun TrasladosEntradaScreen(usuario: String) {
             }
         }
     }
-
-
-
 
     fun validarCantidad() {
 
@@ -482,10 +464,10 @@ fun TrasladosEntradaScreen(usuario: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(60.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RectangleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFF9800),
-                        contentColor = Color.Black
+                        contentColor =  Color.White
                     )
                 ) {
                     Icon(
@@ -498,7 +480,7 @@ fun TrasladosEntradaScreen(usuario: String) {
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        "TRASLADO A TRANSITO ",
+                        "POSICINAMIENTO A TRANSITO ",
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
                     )
@@ -571,19 +553,27 @@ fun TrasladosEntradaScreen(usuario: String) {
                     value = bodegaOrigen,
                     onValueChange = {},
                     label = { Text("Bodega Origen") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = Color(0xFFFFF9C4),
+                            focusedContainerColor = Color(0xFFFFF9C4)
+                     )
                 )
 
                 OutlinedTextField(
                     value = localOrigen,
                     onValueChange = {},
                     label = { Text("Local Origen") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = Color(0xFFFFF9C4),
+                        focusedContainerColor = Color(0xFFFFF9C4)
+                    )
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-
+//AQUI
             OutlinedTextField(
                 value = ubicacionOrigen,
                 onValueChange = {
@@ -599,24 +589,19 @@ fun TrasladosEntradaScreen(usuario: String) {
                     onDone = {
 
                         keyboardController?.hide()
-
+                        /*
                         coroutineScope.launch {
-
                             try {
-
                                 val resp = apiService.validarUbicacionBodega(
                                     bodegaOrigen,
                                     ubicacionOrigen
                                 )
-
                                 if (resp == "SI") {
-
                                     ubicacionValidada = true
-
                                     itemFocusRequester.requestFocus()
-
-                                } else {
-
+                                }
+                                else
+                                {
                                     ubicacionValidada = false
                                     errorMessageUBI = "Ubicacion de origen incorrecta"
                                     ubicacionOrigen = ""
@@ -630,6 +615,7 @@ fun TrasladosEntradaScreen(usuario: String) {
                                 showErrorDialogUBI = true
                             }
                         }
+                        */
                     }
                 ),
                 modifier = Modifier
@@ -637,8 +623,51 @@ fun TrasladosEntradaScreen(usuario: String) {
                     .focusRequester(focusRequester)
                     .onFocusChanged {
                         if (it.isFocused) keyboardController?.hide()
-                    }
+                    },
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = Color(0xFFFFF9C4),
+                focusedContainerColor = Color(0xFFFFF9C4)
             )
+            )
+
+
+            LaunchedEffect(ubicacionOrigen) {
+
+                if (ubicacionOrigen.isBlank() || ubicacionValidada) return@LaunchedEffect
+
+                delay(400)
+
+                if (validandoUbicacion) return@LaunchedEffect
+
+                validandoUbicacion = true
+
+                try {
+                    val resp = apiService.validarUbicacionBodega(
+                        bodegaOrigen,
+                        ubicacionOrigen
+                    )
+
+                    if (resp == "SI") {
+                        ubicacionValidada = true
+                        keyboardController?.hide()
+                        itemFocusRequester.requestFocus()
+
+                    } else {
+                        ubicacionValidada = false
+                        errorMessageUBI = "Ubicacion de origen incorrecta"
+                        ubicacionOrigen = ""
+                        showErrorDialogUBI = true
+                    }
+
+                } catch (e: Exception) {
+                    ubicacionValidada = false
+                    errorMessageUBI = "Error validando ubicación de origen"
+                    showErrorDialogUBI = true
+
+                } finally {
+                    validandoUbicacion = false
+                }
+            }
 
 
 

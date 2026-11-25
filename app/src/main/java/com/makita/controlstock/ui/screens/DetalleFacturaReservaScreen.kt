@@ -99,10 +99,12 @@ import androidx.compose.material3.Scaffold
 
 
 @Composable
+
 fun DetalleFacturaReservaScreen(
     navController: NavHostController,
-    docEntrySAP: Int,
-    docNum: Int
+    docEntrySAP: List<Int>,
+    docNum: List<Int>,
+    numeroBL: String
 ) {
     var detalles by remember {
         mutableStateOf<List<FacturaReservaDetalleResponse>>(emptyList())
@@ -121,7 +123,7 @@ fun DetalleFacturaReservaScreen(
             cargando = true
 
             val respuesta = apiService.obtenerDetalleFacturaReserva(
-                docEntrySAP = docEntrySAP
+                docEntries = docEntrySAP.joinToString(",")
             )
 
             if (respuesta.success) {
@@ -210,6 +212,7 @@ fun DetalleFacturaReservaScreen(
                                                 CrearIngresoMercanciaCabeceraRequest(
                                                     docEntrySAP = docEntrySAP,
                                                     docNumSAP = docNum,
+                                                    numeroBL = numeroBL,
                                                     cardCode = detalles.first().CardCode,
                                                     cardName = detalles.first().CardName,
                                                     usuario = Sesion.usuario
@@ -341,7 +344,7 @@ fun DetalleFacturaReservaScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "FACTURA DE RESERVA $docNum",
+                            text = "BL: $numeroBL | FACTURAS: ${docNum.joinToString(", ")}",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -519,7 +522,7 @@ fun DetalleFacturaReservaScreen(
                     ) {
                         items(
                             items = detallesFiltrados,
-                            key = { it.LineNum }
+                            key = { "${it.DocEntry}_${it.LineNum}" }
                         ) { item ->
 
                             // STOCK DE BOD01 POR ARTÍCULO
@@ -791,5 +794,6 @@ fun DetalleFacturaReservaScreen(
         )
     }
 }
+
 
 

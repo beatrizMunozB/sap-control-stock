@@ -52,8 +52,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.ConnectivityManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,21 +69,27 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import com.makita.controlstock.data.network.CrearTransferenciaSolicitudRequest
 import com.makita.controlstock.data.network.RegistrarCapturaSolicitudRequest
 import com.makita.controlstock.data.network.RegistrarTrasladoSolicitudRequest
 import com.makita.controlstock.data.network.SolicitudLecturaCabeceraResponse
 import com.makita.controlstock.data.network.SolicitudLecturaDetalleResponse
+import com.makita.controlstock.data.network.ValidarArticuloSolicitudRequest
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.time.LocalDateTime
@@ -87,6 +100,8 @@ import com.makita.controlstock.session.Sesion
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.makita.controlstock.session.Sesion.usuario
+import com.makita.controlstock.ui.theme.MakitaTeal
+import org.json.JSONObject
 
 
 @Composable
@@ -121,7 +136,6 @@ fun LecturaSolicitudScreen(
     var secondTextFieldValue by remember { mutableStateOf("") }
     var showErrorDialog by remember { mutableStateOf(false) }
     var mostrarDialogoWifiError by remember { mutableStateOf(false) }
-    //var text by remember { mutableStateOf("UC031GZ             000123456000123456Y0088381616126") }
     var text by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
     var docNum by remember { mutableStateOf(0) }
@@ -142,68 +156,17 @@ fun LecturaSolicitudScreen(
     var binAbsDestino by remember { mutableStateOf<Int?>(null) }
     var binCodeDestino by remember { mutableStateOf("") }
 
-
     val focusRequesterOrigen = remember { FocusRequester() }
     val focusRequesterDestino = remember { FocusRequester() }
     val itemFocusRequester = remember { FocusRequester() }
     val extractedTextFocusRequester = remember { FocusRequester() }
-
-
-    LaunchedEffect(idCabecera) {
-
-        try {
-
-            val respuesta = apiService.obtenerSolicitudLectura(idCabecera)
-
-            Log.d("*MAKITA*", "success = ${respuesta.success}")
-            Log.d("*MAKITA*", "cabecera = ${respuesta.cabecera}")
-            Log.d("*MAKITA*", "detalle = ${respuesta.detalle}")
-
-            if (respuesta.success) {
-
-                cabecera = respuesta.cabecera
-                detalle = respuesta.detalle
-
-                docNum = respuesta.cabecera.docNumOWTQ
-                fromWarehouse = respuesta.cabecera.fromWhsCode
-                toWarehouse = respuesta.cabecera.toWhsCode
-
-
-            }
-
-        } catch (e: Exception) {
-
-            Log.e("*MAKITA*", "Error obteniendo solicitud", e)
-
-        }
-
-
-        try {
-
-            val resp = apiService.validarManejaUbicacion(toWarehouse)
-
-            manejaUbicacionDestino = (resp == "SI")
-
-        } catch (e: Exception) {
-
-            manejaUbicacionDestino = false
-
-        }
-
-    }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxSize()
-    ) {
+    var articuloPerteneceSolicitud by remember { mutableStateOf(false) }
+    var validandoArticuloSolicitud by remember { mutableStateOf(false) }
 
 
 
 
-        suspend fun validarUbicacionOrigen() {
+    suspend fun validarUbicacionOrigen() {
 
             keyboardController?.hide()
 
@@ -252,8 +215,7 @@ fun LecturaSolicitudScreen(
             }
         }
 
-
-        suspend fun validarUbicacionDestino() {
+    suspend fun validarUbicacionDestino() {
 
             keyboardController?.hide()
 
@@ -283,7 +245,6 @@ fun LecturaSolicitudScreen(
 
                         Log.d("*MAKITA*", "BIN DESTINO = $binAbsDestino")
                         Log.d("*MAKITA*", "BIN CODE DESTINO = $binCodeDestino")
-
                         itemFocusRequester.requestFocus()
 
                     } else {
@@ -294,7 +255,7 @@ fun LecturaSolicitudScreen(
 
                 } else {
 
-                    mensajeError = "Ubicación de Destino incorrecta"
+                    mensajeError = "UBICACION NO PERTENECE A BODEGA DESTINO"
                     ubicacionDestino = ""
                     showDialog = true
                     focusRequesterDestino.requestFocus()
@@ -302,13 +263,12 @@ fun LecturaSolicitudScreen(
 
             } catch (e: Exception) {
 
-                mensajeError = "Error validando ubicación de destino"
+                mensajeError = "Error validando ubicacion de destino"
                 showDialog = true
             }
         }
 
-
-        suspend fun buscarStockManual(textoManual : String){
+    suspend fun buscarStockManual(textoManual : String){
             var extractedText = textoManual
             try {
                 //val stock = apiService.consultarStock(textoManual)
@@ -332,89 +292,132 @@ fun LecturaSolicitudScreen(
             }
         }
 
+    fun reproducirAlertaUbicacion() {
+        try {
+            val toneGenerator = ToneGenerator(
+                AudioManager.STREAM_ALARM,
+                100
+            )
 
-        Column(
+            toneGenerator.startTone(
+                ToneGenerator.TONE_CDMA_ABBR_ALERT,
+                350
+            )
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                toneGenerator.startTone(
+                    ToneGenerator.TONE_CDMA_ABBR_ALERT,
+                    350
+                )
+            }, 400)
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                toneGenerator.release()
+            }, 850)
+
+        } catch (e: Exception) {
+            Log.e("*MAKITA*", "Error reproduciendo sonido: ${e.message}")
+        }
+    }
+
+    LaunchedEffect(idCabecera) {
+
+        try {
+
+            val respuesta = apiService.obtenerSolicitudLectura(idCabecera)
+
+
+            if (respuesta.success) {
+
+                cabecera = respuesta.cabecera
+                detalle = respuesta.detalle
+
+                docNum = respuesta.cabecera.docNumOWTQ
+                fromWarehouse = respuesta.cabecera.fromWhsCode
+                toWarehouse = respuesta.cabecera.toWhsCode
+
+
+            }
+
+        } catch (e: Exception) {
+
+            Log.e("*MAKITA*", "Error obteniendo solicitud", e)
+
+        }
+
+
+        try {
+
+            val resp = apiService.validarManejaUbicacion(toWarehouse)
+
+            manejaUbicacionDestino = (resp == "SI")
+
+        } catch (e: Exception) {
+
+            manejaUbicacionDestino = false
+
+        }
+
+    }
+
+    LaunchedEffect(Unit) {
+
+        focusRequesterOrigen.requestFocus()
+        keyboardController?.hide()
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize()
+    )
+    {
+    Column(
             modifier =   Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(16.dp)
+
         ) {
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = "LECTURA TRASLADO CON SOLICITUD",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF00897B)
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RectangleShape,
+            elevation = CardDefaults.elevatedCardElevation(
+                defaultElevation = 6.dp
+            ),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MakitaTeal
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Nro de Orden: $docNum",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF00897B)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Bodega y Ubicación Origen
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-
-                OutlinedTextField(
-                    value = fromWarehouse,
-                    onValueChange = {},
-                    readOnly = true,
-                    textStyle = TextStyle(
-                        color = Color.Red
-                    ),
-                    label = { Text("Bod Origen") },
-                    modifier = Modifier.weight(0.6f)
+                Text(
+                    text = "LECTURA TRASLADO CON SOLICITUD",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
                 )
 
-                OutlinedTextField(
-                    value = ubicacionOrigen,
-                    onValueChange = {
-                        ubicacionOrigen = it.uppercase().trim()
-                    },
-                    label = {
-                        Text(
-                            "Ubicación Origen",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            coroutineScope.launch {
-                                validarUbicacionOrigen()
-                            }
-                        }
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequesterOrigen)
-                        .onFocusChanged {
-                            if (it.isFocused) {
-                                keyboardController?.hide()
-                            }
-                        }
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Nro de Orden: $docNum",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
 
             Row(
@@ -422,231 +425,501 @@ fun LecturaSolicitudScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
 
-                OutlinedTextField(
-                    value = toWarehouse,
-                    onValueChange = {},
-                    readOnly = true,
-                    textStyle = TextStyle(
-                        color = Color.Red
-                    ),
-                    label = { Text("Bod Destino") },
-                    modifier = Modifier.weight(0.6f)
-                )
-/*ACA*/
-                OutlinedTextField(
-                    value = if (manejaUbicacionDestino)
-                        ubicacionDestino
-                    else
-                        "BODEGA SIN UBICACIONES",
 
-                    onValueChange = {
-                        ubicacionDestino = it.uppercase().trim()
-                    },
+                Column(
+                    modifier = Modifier.weight(0.75f)
+                ) {
+                    Text(
+                        text = "Bodega Origen",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF424242),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFE0E0E0))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
 
-                    readOnly = !manejaUbicacionDestino,
-                    enabled = manejaUbicacionDestino,
+                    OutlinedTextField(
+                        value = fromWarehouse,
+                        onValueChange = {},
+                        readOnly = true,
+                        textStyle = MakitaTextStyles.FieldValue,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = MakitaFieldColors.Standard()
+                    )
+                }
 
-                    label = {
-                        Text(
-                            "Ubicación Destino",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    },
 
-                    placeholder = {
-                        if (!manejaUbicacionDestino) {
-                            Text("BODEGA SIN UBICACIONES")
-                        }
-                    },
 
-                    singleLine = true,
+                /* ARREGLAR LA VALIDACION*/
 
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Done
-                    ),
 
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            coroutineScope.launch {
-                                validarUbicacionDestino()
+
+
+                Column(
+                    modifier = Modifier.weight(1.25f)
+                ) {
+                    Text(
+                        text = "Ubicacion Origen",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF424242),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFE0E0E0))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = ubicacionOrigen,
+                        onValueChange = { texto ->
+                            val cleanedText = texto
+                                .replace("\n", "")
+                                .replace("\r", "")
+                                .replace("\t", "")
+                                .uppercase()
+                                .take(13)
+
+                            if (cleanedText.length > 12) {
+                                reproducirAlertaUbicacion()
+                                mensajeError = "La ubicación de origen no puede exceder los 12 caracteres"
+                                ubicacionOrigen = ""
+                                showDialog = true
+                            } else {
+                                ubicacionOrigen = cleanedText
                             }
-                        }
-                    ),
-
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequesterDestino)
-                        .onFocusChanged {
-                            if (it.isFocused) {
+                        },
+                        placeholder = {
+                            Text(
+                                "Escanear o digitar",
+                                fontSize = 11.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = "Escanear ubicacion de origen"
+                            )
+                        },
+                        textStyle = MakitaTextStyles.FieldValue,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
                                 keyboardController?.hide()
+
+                                if (ubicacionOrigen.isNotBlank()) {
+                                    coroutineScope.launch {
+                                        validarUbicacionOrigen()
+                                    }
+                                }
                             }
-                        }
-                )
+                        ),
+                        trailingIcon = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (ubicacionOrigen.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            ubicacionOrigen = ""
+                                            focusRequesterOrigen.requestFocus()
+                                            keyboardController?.hide()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Limpiar ubicación de origen"
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        keyboardController?.hide()
+
+                                        if (ubicacionOrigen.isNotBlank()) {
+                                            coroutineScope.launch {
+                                                validarUbicacionOrigen()
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = "Validar ubicación de origen",
+                                        tint = MakitaTeal
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequesterOrigen)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    keyboardController?.hide()
+                                }
+                            },
+                        colors = MakitaFieldColors.Standard()
+                    )
+                }
+
+
+
 
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-           // text = "UC031GZ             000123456000123456Y0088381616126\r\\n"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
 
+
+
+                Column(
+                    modifier =  Modifier.weight(0.75f)
+                ) {
+                    Text(
+                        text = "Bodega Destino",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF424242),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFE0E0E0))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = toWarehouse,
+                        onValueChange = {},
+                        readOnly = true,
+                        textStyle = MakitaTextStyles.FieldValue,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = MakitaFieldColors.Standard()
+                    )
+                }
+
+
+                /*ACA*/
+                Column(modifier = Modifier.weight(1.25f)
+                ) {
+                    Text(
+                        text = "Ubicacion Destino",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF424242),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFE0E0E0))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = if (manejaUbicacionDestino) {
+                            ubicacionDestino
+                        } else {
+                            "SIN UBICACIONES"
+                        },
+                        onValueChange = { texto ->
+                            val cleanedText = texto
+                                .replace("\n", "")
+                                .replace("\r", "")
+                                .replace("\t", "")
+                                .uppercase()
+                                .take(13)
+
+                            if (cleanedText.length > 12) {
+                                reproducirAlertaUbicacion()
+                                mensajeError = "La ubicación de destino no puede exceder los 12 caracteres"
+                                ubicacionDestino = ""
+                                showDialog = true
+                            } else {
+                                ubicacionDestino = cleanedText
+                            }
+                        },
+                        readOnly = !manejaUbicacionDestino,
+                        enabled = manejaUbicacionDestino,
+                        placeholder = {
+                            Text(
+                                "Escanear o digitar",
+                                fontSize = 11.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = "Escanear ubicacion destino"
+                            )
+                        },
+                        textStyle = MakitaTextStyles.FieldValue,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboardController?.hide()
+
+                                if (manejaUbicacionDestino &&
+                                    ubicacionDestino.isNotBlank()
+                                ) {
+                                    coroutineScope.launch {
+                                        validarUbicacionDestino()
+                                    }
+                                }
+                            }
+                        ),
+                        trailingIcon = {
+                            if (manejaUbicacionDestino) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (ubicacionDestino.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                ubicacionDestino = ""
+                                                focusRequesterDestino.requestFocus()
+                                                keyboardController?.hide()
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Clear,
+                                                contentDescription = "Limpiar ubicación de destino"
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            keyboardController?.hide()
+
+                                            if (ubicacionDestino.isNotBlank()) {
+                                                coroutineScope.launch {
+                                                    validarUbicacionDestino()
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = "Validar ubicación de destino",
+                                            tint = MakitaTeal
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequesterDestino)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    keyboardController?.hide()
+                                }
+                            },
+                        colors = MakitaFieldColors.Standard()
+                    )
+                }
+
+
+
+
+            }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+
+        Column(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Item",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF424242),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFE0E0E0))
+                    .padding(horizontal = 7.dp, vertical = 1.dp)
+            )
 
             OutlinedTextField(
                 value = text,
                 onValueChange = { newText ->
                     text = newText
 
-                        extractedText = newText.substring(0, 20).trim()
+                    extractedText = newText.substring(0, 20).trim()
 
-                        coroutineScope.launch {
+                    coroutineScope.launch {
 
-                            /// va a buscar el tipo de item
+                        // Va a buscar el tipo de item
+                        gTipoItem = apiService.consultarTipoItem(extractedText).trim()
 
-                            gTipoItem = apiService.consultarTipoItem(extractedText).trim()
+                        Log.d("*MAKITA*", "TIPO ITEM: $gTipoItem")
 
-                            Log.d("*MAKITA*", "TIPO ITEM: $gTipoItem")
+                        if (gTipoItem == "HERRAMIENTAS") {
 
-                            if (gTipoItem == "HERRAMIENTAS")
-                            {
+                            try {
 
-                                try {
+                                Log.d("*MAKITA**", "LARGO ENTRA ITEM: ${newText.length}")
+                                Log.d("*MAKITA**", "LARGO ENTRA : ${newText}")
 
-                                    Log.d("*MAKITA**", "LARGO ENTRA ITEM: ${newText.length}")
-                                    Log.d("*MAKITA**", "LARGO ENTRA : ${newText}")
+                                if (newText.length > 20) {
 
+                                    extractedText = newText.substring(0, 20)
+                                    extractedText2 = newText.substring(
+                                        20,
+                                        newText.length.coerceAtMost(29)
+                                    )
+                                    extractedText3 = newText.substring(
+                                        29,
+                                        newText.length.coerceAtMost(38)
+                                    )
+                                    extractedText4 = newText.substring(
+                                        39,
+                                        newText.length.coerceAtMost(52)
+                                    )
 
-                                    if (newText.length > 20) {
+                                    try {
+                                        val numeroDesde = extractedText2.trim().toInt()
+                                        val numeroHasta = extractedText3.trim().toInt()
 
-                                        extractedText  = newText.substring(0, 20) // Primeros 20 caracteres (item)
-                                        extractedText2 = newText.substring(20, newText.length.coerceAtMost(29)) // Serie desde
-                                        extractedText3 = newText.substring(29, newText.length.coerceAtMost(38)) // Serie hasta
-                                        extractedText4 = newText.substring(39, newText.length.coerceAtMost(52)) // EAN
+                                        cantidad = ((numeroHasta - numeroDesde) + 1).toString()
 
+                                    } catch (e: Exception) {
+                                        cantidad = ""
+                                    }
 
-                                        try {
-                                            val numeroDesde = extractedText2.trim().toInt()
-                                            val numeroHasta = extractedText3.trim().toInt()
+                                    if (newText.length >= 52) {
 
-                                            cantidad = ((numeroHasta - numeroDesde) + 1).toString()
-                                        } catch (e: Exception) {
-                                            cantidad = ""
-                                        }
+                                        keyboardController?.hide()
 
-                                        if (newText.length >= 52) {
-
-                                            keyboardController?.hide()
-
-                                            text = ""
-
-                                            extractedTextFocusRequester.requestFocus()
-                                        }
+                                        text = ""
 
 
                                     }
-                                    else
-                                    {
+                                } else {
 
-
-                                        extractedText = newText.substring(0, newText.length.coerceAtMost(19))
-                                        extractedText2 = ""
-                                        extractedText3 = ""
-                                        extractedText4 = ""
-
-
-                                    }
-                                } catch (e: Exception)
-                                {
-                                    Log.e("*MAKITA*111*", "Error al extraer texto: ${e.message}")
-
-                                    extractedText = ""
+                                    extractedText = newText.substring(
+                                        0,
+                                        newText.length.coerceAtMost(19)
+                                    )
                                     extractedText2 = ""
                                     extractedText3 = ""
                                     extractedText4 = ""
-                                    Toast.makeText(context, "Largo de etiqueta incorrecta (${newText.length})", Toast.LENGTH_SHORT).show()
-
-
-
                                 }
 
+                            } catch (e: Exception) {
 
-                            }
-                            else
-                            {
+                                Log.e("*MAKITA*111*", "Error al extraer texto: ${e.message}")
 
-                                ///para ACC Y REP
-                                if (newText.length == 51) {
-                                    extractedText = ""
-                                    extractedText = newText.substring(0, 20).trim() // Primeros 20 caracteres (item)
-                                    extractedText2 =
-                                        newText.substring(20, (20 + 18).coerceAtMost(newText.length)).trim()
-                                    Log.d("*MAKITA*", "INGRESA A LARGO 51: $extractedText")
-                                }
+                                extractedText = ""
+                                extractedText2 = ""
+                                extractedText3 = ""
+                                extractedText4 = ""
 
-                                if (newText.length == 41 || newText.length == 50 || newText.length == 51 || newText.length == 52 || newText.length == 53 || newText.length == 54 || newText.length == 55 || newText.length == 56) {
-                                    extractedText  = newText.substring(0, 20).trim() // Primeros 20 caracteres (item)
-                                    extractedText2 = newText.substring(20, (20 + 18).coerceAtMost(newText.length)).trim()
-                                }
-
-                                if (newText.length == 37) {
-                                    extractedText = newText.substring(0, 20).trim() // Primeros 20 caracteres (item)
-                                    extractedText2 =
-                                        newText.substring(20, (20 + 5).coerceAtMost(newText.length)).trim()
-                                }
-
-
-                                if (newText.length == 41) {
-                                    extractedText = newText.substring(0, 20).trim()  // Primeros 20 caracteres (item)
-                                    extractedText2 =
-                                        newText.substring(20, (20 + 8).coerceAtMost(newText.length)).trim()
-
-                                }
-
-
-                                if (newText.length == 38) {
-                                    extractedText = newText.substring(0, 20).trim() // Primeros 20 caracteres (item)
-                                    extractedText2 =
-                                        newText.substring(20, (20 + 6).coerceAtMost(newText.length)).trim()
-
-                                }
-
-                                if (newText.length == 20) {
-                                    extractedText = newText.substring(0, 20).trim() // Primeros 20 caracteres (item)
-                                    extractedText2 = ""
-                                    extractedText3 = ""
-                                    extractedText4 = ""
-                                    keyboardController?.hide() // Ocultar teclado
-                                    cantidadFocusRequester.requestFocus() // Pasar el foco al siguiente campo
-
-                                }
-
-                                if (newText.length >= 20) {
-                                    keyboardController?.hide() // Ocultar teclado
-                                    cantidadFocusRequester.requestFocus() // Pasar el foco al siguiente campo
-                                }
-
-
-                            }
-
-
-
-
-                            /*    }
-                            catch (e: Exception) {
-                                Log.e("*MAKITA*", "Error consultando tipo item: ${e.message}")
                                 Toast.makeText(
                                     context,
-                                    "No fue posible obtener el tipo el TIPO ITEM",
+                                    "Largo de etiqueta incorrecta (${newText.length})",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
-                            */
 
+                        } else {
+
+                            // Para ACC Y REP
+                            Log.d("*MAKITA*", "INGRESA A LARGO : ${newText.length} | TEXTO: $extractedText")
+
+
+                            if (newText.length == 51) {
+
+
+                                extractedText = ""
+                                extractedText = newText.substring(0, 20).trim()
+                                extractedText2 = newText.substring(20, 28).trim()
+                                extractedText3 = newText.substring(29, 37).trim()
+                                //extractedText2 = newText.substring(20, (20 + 18).coerceAtMost(newText.length)).trim()
+
+                                Log.d("*MAKITA*", "INGRESA A LARGO item: $extractedText")
+                                Log.d("*MAKITA*", "INGRESA A LARGO serie dede: $extractedText2")
+                                Log.d("*MAKITA*", "INGRESA A LARGO serie hasta: $extractedText3")
+                            }
+
+                            if (
+                                newText.length == 41 ||
+                                newText.length == 50 ||
+                                newText.length == 52 ||
+                                newText.length == 53 ||
+                                newText.length == 54 ||
+                                newText.length == 55 ||
+                                newText.length == 56
+                            ) {
+                                extractedText = newText.substring(0, 19).trim()
+                              //extractedText2 = newText.substring(20,(20 + 18).coerceAtMost(newText.length)).trim()
+                                extractedText2 = newText.substring(20, 28).trim()
+                                extractedText3 = newText.substring(29, 37).trim()
+
+                            }
+
+                            if (newText.length == 37) {
+                                extractedText = newText.substring(0, 19).trim()
+                                extractedText2 = newText.substring(20, 28).trim()
+                                extractedText3 = newText.substring(29, 37).trim()
+                             // extractedText2 = newText.substring(20, (20 + 5).coerceAtMost(newText.length)).trim()
+                            }
+
+                            if (newText.length == 41) {
+                                extractedText  = newText.substring(0,19).trim()
+                                extractedText2 = newText.substring(20,28).trim()
+                                extractedText3 = newText.substring(29,37).trim()
+                               // extractedText2 = newText.substring(20, (20 + 8).coerceAtMost(newText.length)).trim()
+                            }
+
+                            if (newText.length == 38) {
+                                extractedText = newText.substring(0, 19).trim()
+                                extractedText2 = newText.substring(20,28).trim()
+                                extractedText3 = newText.substring(29,37).trim()
+                            }
+
+                            if (newText.length == 20) {
+                                extractedText = newText.substring(0, 19).trim()
+                                extractedText2 = "000000000"
+                                extractedText3 = "000000000"
+                                extractedText4 = ""
+
+                                keyboardController?.hide()
+                              /*  cantidadFocusRequester.requestFocus()*/
+                            }
+
+                            if (newText.length >= 20) {
+                                keyboardController?.hide()
+                              /* cantidadFocusRequester.requestFocus()*/
+                            }
                         }
-
+                    }
                 },
-                label = { Text("Item") },
-                placeholder = { Text("Escanear Etiqueta de Caja") },
+                placeholder = {
+                    Text(
+                        "Escanear Etiqueta de Caja",
+                        fontSize = 11.sp
+                    )
+                },
                 keyboardOptions = KeyboardOptions.Default.copy(
                     keyboardType = KeyboardType.Text
+                ),
+                textStyle = TextStyle(
+                    fontSize = 12.sp
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -658,24 +931,41 @@ fun LecturaSolicitudScreen(
                     },
                 maxLines = 2,
                 singleLine = false,
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = "Icono de edición") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Icono de edición"
+                    )
+                },
                 trailingIcon = {
                     if (text.isNotEmpty()) {
                         IconButton(onClick = { text = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Limpiar texto")
+                            Icon(
+                                Icons.Default.Clear,
+                                contentDescription = "Limpiar texto"
+                            )
                         }
                     }
-                }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = Color(0xFFFFF9C4),
+                    focusedContainerColor = Color(0xFFFFF9C4)
+                )
             )
+        }
 
 
-            LaunchedEffect(extractedText) {
+
+        LaunchedEffect(extractedText) {
 
                 Log.d("*MAKITA*", "LaunchedEffect -> extractedText = '$extractedText'")
 
                 if (extractedText.isBlank()) {
                     return@LaunchedEffect
                 }
+
+                articuloPerteneceSolicitud = false
+                validandoArticuloSolicitud = true
 
                 if (!isNetworkAvailable(context)) {
                     Toast.makeText(context, "No hay conexión a Internet", Toast.LENGTH_SHORT).show()
@@ -689,7 +979,7 @@ fun LecturaSolicitudScreen(
 
                         response35 =  apiService.validarExisteItem(extractedText.trim())
 
-                        Log.d("*MAKITA**", "VALIDA EXISTE ITEM SI/NO 1: $response35")
+                        Log.d("*MAKITA*", "VALIDA EXISTE ITEM SI/NO 1: $response35")
 
                         withContext(Dispatchers.Main) {
                             if (response35 == "NO") {
@@ -729,6 +1019,68 @@ fun LecturaSolicitudScreen(
 
                         if (!continuar) return@launch
 
+
+                        // VALIDAR QUE EL ITEM  PERTENEZCA A LA SOLICITUD
+
+                        val requestValidacion = ValidarArticuloSolicitudRequest(
+                            idCabecera = idCabecera,
+                            itemCode = extractedText.trim()
+                        )
+
+                        val validacion = apiService.validarArticuloSolicitud(requestValidacion)
+
+
+                        Log.d("*MAKITA**", "VALIDA validarArticuloSolicitud: $validacion")
+
+                        if (!validacion.isSuccessful || validacion.body()?.success != true) {
+
+                            val errorJson = validacion.errorBody()?.string()
+
+                            val jsonObject = try {
+                                JSONObject(errorJson ?: "{}")
+                            } catch (e: Exception) {
+                                JSONObject()
+                            }
+
+                            val mensaje = validacion.body()?.message
+                                ?: jsonObject.optString(
+                                    "message",
+                                    "El artículo no pertenece a la solicitud."
+                                )
+
+                            withContext(Dispatchers.Main) {
+
+                                articuloPerteneceSolicitud = false
+                                validandoArticuloSolicitud = false
+
+                                mensajeError = mensaje
+                                showDialog = true
+
+                                // Limpiar lectura
+                                text = ""
+                                extractedText = ""
+                                extractedText2 = ""
+                                extractedText3 = ""
+                                extractedText4 = ""
+                                textFieldValue2 = ""
+                                cantidad = ""
+                                response = emptyList()
+
+                                delay(100)
+                                itemFocusRequester.requestFocus()
+                            }
+
+                            return@launch
+                        }
+
+
+                        withContext(Dispatchers.Main) {
+                            articuloPerteneceSolicitud = true
+                            validandoArticuloSolicitud = false
+                        }
+
+
+
                         val apiResponse = apiService.obtenerUbicacionItem(extractedText.trim())
     
                         withContext(Dispatchers.Main) {
@@ -753,13 +1105,18 @@ fun LecturaSolicitudScreen(
                                 textFieldValue2 = ""
                                 secondTextFieldValue = ""
                                 response = emptyList()
-
                                 itemFocusRequester.requestFocus()
-                            } else {
-
+                            }
+                            else
+                            {
                                 response = apiResponse
                                 if (response.isNotEmpty()) {
                                     textFieldValue2 = response.first().descripcion.trim()
+                                    Log.d("*MAKITA*", "DESCRIPCION RECIBIDA: ${apiResponse.firstOrNull()?.descripcion}")
+                                    delay(100)
+                                    keyboardController?.hide()
+                                    cantidadFocusRequester.requestFocus()
+                                    Log.d("*MAKITA*", "Foco enviado al campo CANTIDAD")
                                 }
 
                             }
@@ -782,7 +1139,6 @@ fun LecturaSolicitudScreen(
                             textFieldValue2 = ""
                             response = emptyList()
 
-
                             delay(1000)
                             itemFocusRequester.requestFocus()
                         }
@@ -792,25 +1148,20 @@ fun LecturaSolicitudScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // llena descripcion
 
-            OutlinedTextField(
-                value = textFieldValue2.uppercase().trim(),
-                onValueChange = {},
-                readOnly = true,
-                label = {
-                    Text("Descripcion")
-                },
-                modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
-                    color = Color.Red,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold
-                )
-            )
+        OutlinedTextField(
+            value = extractedText.trim() + " " + textFieldValue2.take(50).uppercase().trim(),
+            onValueChange = {},
+            readOnly = true,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = MakitaTextStyles.FieldValueSerif.copy(
+                fontSize = 12.sp
+            ),
+            colors = MakitaFieldColors.Standard()
+        )
+
 
             Column(
                 modifier = Modifier
@@ -826,49 +1177,82 @@ fun LecturaSolicitudScreen(
                         value = extractedText2.uppercase().trim(),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Serie Desde") },
-                        modifier = Modifier.weight(1f),
-                        textStyle = TextStyle(
-                            fontSize = 14.sp,
-                            color = Color.Red,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold
-                        )
+                        label = {
+                            Text(
+                                "Serie Desde",
+                                style = MakitaTextStyles.FieldLabel
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp),
+                        textStyle = MakitaTextStyles.FieldValueSerif,
+                        colors = MakitaFieldColors.Standard()
                     )
 
                     OutlinedTextField(
                         value = extractedText3.uppercase().trim(),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Serie Hasta") },
-                        modifier = Modifier.weight(1f),
-                        textStyle = TextStyle(
-                            fontSize = 14.sp,
-                            color = Color.Red,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold
-                        )
+                        label = {
+                            Text(
+                                "Serie Hasta",
+                                style = MakitaTextStyles.FieldLabel
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                                  .heightIn(min = 40.dp),
+                        textStyle = MakitaTextStyles.FieldValueSerif,
+                        colors = MakitaFieldColors.Standard()
                     )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                //*ACA*//
                 OutlinedTextField(
                     value = cantidad,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Cantidad") },
-                    modifier = Modifier.fillMaxWidth()
-                              .focusRequester(cantidadFocusRequester)
-                    ,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.Red,
-                        unfocusedTextColor = Color.Red
+                    onValueChange = { nuevoValor ->
+
+                        if (nuevoValor.isEmpty() || nuevoValor.all { it.isDigit() }) {
+
+                            if (gTipoItem == "HERRAMIENTAS") {
+                                return@OutlinedTextField
+                            }
+
+                            val itemDetalle = detalle.find {
+                                it.itemCode == extractedText
+                            }
+
+                            val cantidadMaxima = itemDetalle?.openQty ?: 0
+                            val cantidadIngresada = nuevoValor.toIntOrNull() ?: 0
+
+                            if (cantidadIngresada <= cantidadMaxima) {
+                                cantidad = nuevoValor
+                            } else {
+                                mensajeError = "La cantidad no puede superar $cantidadMaxima"
+                                showDialog = true
+                            }
+                        }
+                    },
+                    readOnly = gTipoItem == "HERRAMIENTAS",
+                    label = {
+                        Text(
+                            "Cantidad",
+                            style = MakitaTextStyles.FieldLabel
+                        )
+                    },
+                    colors = MakitaFieldColors.Standard(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
                     ),
-                    textStyle = TextStyle(
-                        fontSize = 14.sp,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold
+                    modifier = Modifier
+                        .width(180.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .focusRequester(cantidadFocusRequester),
+                    textStyle = MakitaTextStyles.FieldValueSerif.copy(
+                        color = Color.Black
                     )
                 )
 
@@ -903,8 +1287,7 @@ fun LecturaSolicitudScreen(
                     Button(
                         onClick = {
                             text = ""
-                            // mientras poara pruebas
-                            text = "UC031GZ             000123456000123456Y0088381616126"
+
                             extractedText = ""
                             extractedText2 = ""
                             extractedText3 = ""
@@ -918,11 +1301,14 @@ fun LecturaSolicitudScreen(
                             // ubicacionFocusRequester.requestFocus()
                             // itemFocusRequester.requestFocus()
                         },
-                        colors = buttonColors,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4FC3F7),
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(43.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RectangleShape,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
 
                     ) {
@@ -932,12 +1318,23 @@ fun LecturaSolicitudScreen(
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(text = "BORRAR", fontSize = 14.sp)
+                        Text(text = "LIMPIAR",
+                             fontWeight = FontWeight.Bold,
+                             fontSize = 12.sp,
+                             maxLines = 1,
+                             overflow = TextOverflow.Ellipsis
+                            )
                     }
 
                     Button(
                         onClick = {
-                            if (extractedText.isNotEmpty()) {
+                          /* if (extractedText.isNotEmpty()) {*/
+
+                            if (
+                                extractedText.isNotEmpty() &&
+                                articuloPerteneceSolicitud &&
+                                !validandoArticuloSolicitud
+                            ) {
 
                                 Log.d("*MAKITA*", "ENTRO AL IF")
 
@@ -953,11 +1350,13 @@ fun LecturaSolicitudScreen(
                                             validarUbicacionDestino()
                                         }
 
-                                        Log.d("*BIN*", "binAbsOrigen=$binAbsOrigen")
-                                        Log.d("*BIN*", "binCodeOrigen=$binCodeOrigen")
+                                        Log.d("*MAKITA*", "binAbsOrigen=$binAbsOrigen")
+                                        Log.d("*MAKITA*", "binCodeOrigen=$binCodeOrigen")
 
-                                        Log.d("*BIN*", "binAbsDestino=$binAbsDestino")
-                                        Log.d("*BIN*", "binCodeDestino=$binCodeDestino")
+                                        Log.d("*MAKITA*", "binAbsDestino=$binAbsDestino")
+                                        Log.d("*MAKITA*", "binCodeDestino=$binCodeDestino")
+
+                                        Log.d("*MAKITA*", "cantidad=$cantidad")
 
                                         val request = RegistrarCapturaSolicitudRequest(
                                             idCabecera   = idCabecera,
@@ -969,10 +1368,13 @@ fun LecturaSolicitudScreen(
 
                                             binAbsDestino = binAbsDestino,
                                             binCodeDestino = ubicacionDestino,
+
                                             serieDesde = extractedText2.trim(),
                                             serieHasta = extractedText3.trim(),
                                             codigoEAN = extractedText4.trim(),
-                                            usuario = usuario
+                                            usuario = usuario,
+                                            tipoItem = gTipoItem,
+                                            cantidad = cantidad.toIntOrNull() ?: 0
                                         )
 
 
@@ -995,10 +1397,19 @@ fun LecturaSolicitudScreen(
                                                 extractedText3 = ""
                                                 extractedText4 = ""
                                                 cantidad = ""
+                                                articuloPerteneceSolicitud = false
+                                                validandoArticuloSolicitud = false
 
                                             } else {
 
-                                                mensajeError = "La serie ya fue capturada ${extractedText2.trim()}"
+                                                val errorJson = respuesta.errorBody()?.string()
+
+                                                val jsonObject = JSONObject(errorJson ?: "{}")
+
+                                                mensajeError = jsonObject.optString(
+                                                    "message",
+                                                    "Error al registrar la serie"
+                                                )
                                                 showDialog = true
                                             }
                                         }
@@ -1014,11 +1425,14 @@ fun LecturaSolicitudScreen(
                                 }
                             }
                         },
-                        colors = buttonColors,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4FC3F7),
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(43.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RectangleShape,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
 
                     ) {
@@ -1029,10 +1443,19 @@ fun LecturaSolicitudScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(text = "GRABAR", fontSize = 14.sp)
+
+                        Text(text = "GRABAR",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
                     }
 
 
+                    /*
+                    SE ENVIARA A SAP EN LA PANTALLA DE REVISION
                     Button(
                         onClick = {
 
@@ -1076,11 +1499,14 @@ fun LecturaSolicitudScreen(
                             }
 
                         },
-                        colors = buttonColors,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4FC3F7),
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .weight(1.3f)      // un poco más ancho
                             .height(43.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RectangleShape,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
 
                     ) {
@@ -1096,6 +1522,8 @@ fun LecturaSolicitudScreen(
                             fontSize = 14.sp
                         )
                     }
+                    */
+
 
 
                 }
@@ -1103,7 +1531,7 @@ fun LecturaSolicitudScreen(
 
             if (showDialog) {
                 mostrarDialogo5(
-                    titulo = "Listo!",
+                    titulo = "Aviso!",
                     mensaje = mensajeError,
                     onDismiss = { showDialog = false }
                 )
@@ -1133,9 +1561,6 @@ fun mostrarDialogo5(
         }
     )
 }
-
-
-
 
 
 fun guardarRespaldo(

@@ -87,7 +87,10 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.graphics.Color
 import com.makita.controlstock.session.Sesion
 import com.makita.controlstock.ui.theme.MakitaCeleste
+import com.makita.controlstock.ui.theme.MakitaNaranjosuave
 import com.makita.controlstock.ui.theme.MakitaTeal
+import com.makita.controlstock.ui.theme.Pink80
+
 
 @Composable
 fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
@@ -157,6 +160,10 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
 
     var mostrarDialogoSinDatos by remember { mutableStateOf(false) }
     var mensajeDialogo by remember { mutableStateOf("") }
+
+    var validandoUbicacionOrigen by remember { mutableStateOf(false) }
+    var ubicacionOrigenValidada by remember { mutableStateOf(false) }
+
 
 
 
@@ -624,8 +631,7 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
                     onClick = {
@@ -636,8 +642,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .height(50.dp),
+                        .padding(horizontal = 10.dp)
+                        .height(60.dp),
                     shape = RectangleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFE65100),
@@ -672,8 +678,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .height(50.dp),
+                        .padding(horizontal = 10.dp)
+                        .height(60.dp),
                     shape = RectangleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFE65100),
@@ -774,18 +780,17 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-
             Surface(
                 tonalElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(8.dp),
-                    horizontalAlignment = Alignment.Start
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-
                     Text(
                         text = "Origen: ${
                             if (ubicacionOrigen.isNotBlank())
@@ -868,6 +873,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                         value = ubicacionOrigen,
                         onValueChange = {
                             ubicacionOrigen = it.uppercase().trim()
+                            ubicacionOrigenValidada = false
+                            keyboardController?.hide()
                         },
                         label = { Text("Ubicacion Origen") },
                         singleLine = true,
@@ -896,43 +903,70 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                 }
 
 
+                LaunchedEffect(ubicacionOrigen) {
+                    if (ubicacionOrigen.isBlank()) return@LaunchedEffect
+                    if (modoLectura != ModoLectura.ORIGEN) return@LaunchedEffect
+
+                    ubicacionOrigenValidada = false
+
+                    delay(500)
+
+                    // Aquí agregaremos la validación API
+
+                    if (!ubicacionOrigenValidada && !validandoUbicacionOrigen) {
+
+                        validandoUbicacionOrigen = true
+
+                        try {
+                            val resp = apiService.validarUbicacionBodega(
+                                bodegaOrigen,
+                                ubicacionOrigen
+                            )
+
+                            if (resp == "SI") {
+                                ubicacionOrigenValidada = true
+                            } else {
+                                ubicacionOrigen = ""
+                                errorMessageUBI = "Ubicacion de origen incorrecta"
+                                showErrorDialogUBI = true
+                            }
+
+                        } catch (e: Exception) {
+                            errorMessageUBI = "Error validando ubicacion de origen"
+                            showErrorDialogUBI = true
+
+                        } finally {
+                            validandoUbicacionOrigen = false
+                        }
+                    }
+                }
 
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(25.dp))
 
                 Button(
                     onClick = {
-                        coroutineScope.launch {
-                            try {
-                                val resp = apiService.validarUbicacionBodega(
-                                    bodegaOrigen,
-                                    ubicacionOrigen
-                                )
-                                if (resp == "SI") {
-                                    modoLectura = ModoLectura.DESTINO
-
-                                } else {
-                                    errorMessageUBI = "Ubicacion de origen incorrecta"
-                                    ubicacionOrigen = ""
-                                    showErrorDialogUBI = true
-                                }
-                            } catch (e: Exception) {
-                                errorMessageUBI = "Error validando ubicacion de origen"
-                                showErrorDialogUBI = true
-                            }
-                        }
+                        modoLectura = ModoLectura.DESTINO
                     },
-                    enabled = ubicacionOrigen.isNotBlank(),
+                    enabled = ubicacionOrigenValidada && !validandoUbicacionOrigen,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MakitaCeleste,
-                        contentColor = Color.Black
+                        containerColor = if (ubicacionOrigenValidada)
+                            Color(0xFF4CAF50)
+                        else
+                            MakitaCeleste,
+                        contentColor = Color.Black,
+                        disabledContainerColor = Color.LightGray
                     ),
                     shape = RectangleShape,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .width(220.dp)
+                        .height(45.dp)
                 ) {
-                    Text("SIGUIENTE → DESTINO", fontWeight = FontWeight.Bold)
+                    Text(
+                        "SIGUIENTE → DESTINO",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -961,8 +995,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                         label = { Text("Bodega Destino") },
                         modifier = Modifier.weight(1f),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = Color(0xFFFFF9C4),
-                            focusedContainerColor = Color(0xFFFFF9C4)
+                            unfocusedContainerColor = MakitaNaranjosuave,
+                            focusedContainerColor = MakitaNaranjosuave
                         )
                     )
 
@@ -972,8 +1006,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                         label = { Text("Local Destino") },
                         modifier = Modifier.weight(1f),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = Color(0xFFFFF9C4),
-                            focusedContainerColor = Color(0xFFFFF9C4)
+                            unfocusedContainerColor = MakitaNaranjosuave,
+                            focusedContainerColor = MakitaNaranjosuave
                         )
                     )
                 }
@@ -989,8 +1023,9 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                         value = ubicacionDestino,
                         onValueChange = {
                             ubicacionDestino = it.uppercase().trim()
+                            keyboardController?.hide()
                         },
-                        label = { Text("Ubicación Destino") },
+                        label = { Text("Ubicacion Destino") },
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
@@ -1007,15 +1042,16 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                             }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = Color(0xFFFFF9C4),
-                            focusedContainerColor = Color(0xFFFFF9C4)
+                            unfocusedContainerColor = MakitaNaranjosuave,
+                            focusedContainerColor = MakitaNaranjosuave
                         )
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+
+                Spacer(modifier = Modifier.height(25.dp))
 
                 Button(
                     onClick = {
@@ -1038,9 +1074,16 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                         }
                     },
                     enabled = ubicacionDestino.isNotBlank(),
+                    shape = RectangleShape,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .width(220.dp)
+                        .height(45.dp),
+
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MakitaCeleste,
+                        contentColor = Color.White
+                    )
                 ) {
                     Text("SIGUIENTE → ITEMS", fontWeight = FontWeight.Bold)
                 }
@@ -1053,7 +1096,6 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                     itemFocusRequester.requestFocus()
                 }
             }
-
 
 
             if (modoLectura == ModoLectura.ARTICULOS) {
@@ -1078,15 +1120,15 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
 
                         if (itemActual.length >= 5 && itemActual != lastInput) {
                             lastInput = itemActual
-
                             coroutineScope.launch {
-                                delay(120) // clave 🔑
+                                delay(120)
                                 if (itemActual == lastInput) {
                                     Log.d("*MAKITA*", "SCANNER DETECTADO → VALIDANDO")
                                     validarItem(itemActual)
                                 }
                             }
                         }
+                        keyboardController?.hide()
                     }
                     ,
                     label = { Text("Scanear Codigo") },
@@ -1125,12 +1167,12 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 TextField(
-                    value = textFieldValue2.uppercase().trim(),
+                    value = textFieldValue2.uppercase().trim().take(50),
                     onValueChange = {},
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(
-                        fontSize = 15.sp,
+                        fontSize = 13.sp,
                         color = Color.Red,
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold
@@ -1183,9 +1225,16 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                     isError = !errorState.isNullOrEmpty(),
 
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                        .width(250.dp)
+                        .height(60.dp)
                         .focusRequester(cantidadFocusRequester)
                 )
+
+
+
+
+
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -1216,8 +1265,8 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
 
                         Text(
                             //"VER AQUI (${solicitudesPendientes.size})",
-                            "Ver Tranferencias hasta ayer ",
-                            fontWeight = FontWeight.Bold,
+                            "VER",
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         )
                     }
@@ -1243,7 +1292,7 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                             contentColor = Color.White
                         )
                     ) {
-                        Text("LIMPIAR", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("LIMPIAR", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                     }
 
 
@@ -1273,7 +1322,6 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                             capturasPendientes = capturasPendientes + captura
 
                             Log.d("*MAKITA*", "ingreso en capturasPendientes  -> Item: $captura")
-
 
 
                             CoroutineScope(Dispatchers.IO).launch {
@@ -1306,14 +1354,11 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                                     )
 
                                     if (binAbsDestino <= 0) {
-
                                         withContext(Dispatchers.Main) {
-
                                             mensajeTransferencia = "Ubicacion destino no corresponde"
 
                                             mostrarDialogoTransferencia = true
                                         }
-
                                         return@launch
                                     }
 
@@ -1322,23 +1367,13 @@ fun TrasladoInmediatoScreen(navController: NavHostController, usuario: String) {
                                         itemCode      = item.trim(),
                                         fromWarehouse = bodOrigen.trim(),
                                         toWarehouse   = bodDestino.trim(),
-                                        quantity      = cantidad.toDouble(),
+                                        quantity      = cantidad,
                                         binOrigen     = binAbsOrigen,
                                         binDestino    = binAbsDestino,
                                         docDate       = LocalDate.now().format(DateTimeFormatter.ISO_DATE),
                                         usuario       = usuario
                                     )
 
-                                    Log.d(
-                                        "*MAKITA*",
-                                        Gson().toJson(request)
-                                    )
-
-
-                                    Log.d(
-                                        "*MAKITA*",
-                                        " ingresa a funcion SolicitudTransferenciaRequest $request "
-                                    )
 
                                     val response = apiService.crearTransferencia(request)
 
