@@ -100,6 +100,7 @@ import androidx.compose.material3.Scaffold
 
 @Composable
 
+
 fun DetalleFacturaReservaScreen(
     navController: NavHostController,
     docEntrySAP: List<Int>,
@@ -174,7 +175,7 @@ fun DetalleFacturaReservaScreen(
                     Button(
                         onClick = {
                             navController.navigate(
-                                "revisarIngresoMercancia/$docEntrySAP/$docNum"
+                                "revisarIngresoMercancia/${docEntrySAP.joinToString(",")}/${docNum.joinToString(",")}"
                             )
                         },
                         modifier = Modifier
@@ -206,6 +207,7 @@ fun DetalleFacturaReservaScreen(
 
                             coroutineScope.launch {
                                 try {
+                                    // CREAR LAS CABECERAS
                                     val respuestaCabecera =
                                         withContext(Dispatchers.IO) {
                                             apiService.crearIngresoMercanciaCabecera(
@@ -228,42 +230,94 @@ fun DetalleFacturaReservaScreen(
                                     if (!respuestaCabecera.success) {
                                         throw Exception(
                                             respuestaCabecera.message
-                                                ?: "No fue posible crear la cabecera."
+                                                ?: "No fue posible crear las cabeceras."
                                         )
                                     }
 
-                                    val idCabecera =
-                                        respuestaCabecera.data?.idCabecera
+                                    val cabeceras =
+                                        respuestaCabecera.data?.cabeceras
                                             ?: throw Exception(
-                                                "No se recibió el identificador de la cabecera."
+                                                "No se recibieron las cabeceras del ingreso."
                                             )
 
-                                    val respuestaDetalle =
-                                        withContext(Dispatchers.IO) {
-                                            apiService.crearIngresoMercanciaDetalle(
-                                                CrearIngresoMercanciaDetalleRequest(
-                                                    idCabecera = idCabecera,
-                                                    detalles = detalles
-                                                )
+                                    if (cabeceras.isEmpty()) {
+                                        throw Exception(
+                                            "No se crearon cabeceras para las facturas."
+                                        )
+                                    }
+
+                                    // VALIDAR QUE SE RECIBIERON TODAS LAS CABECERAS
+                                    if (cabeceras.size != docEntrySAP.size) {
+                                        throw Exception(
+                                            "La cantidad de cabeceras recibidas no coincide con las facturas del BL."
+                                        )
+                                    }
+
+                                    // CREAR LOS DETALLES DE CADA FACTURA
+                                    for (cabecera in cabeceras) {
+
+
+                                        val detallesFactura = detalles.filter {
+                                            it.DocEntry == cabecera.docEntrySAP
+                                        }
+
+                                        Log.d("*MAKITA*", "========== VALIDANDO FACTURA ==========")
+                                        Log.d("*MAKITA*", "IdCabecera: ${cabecera.idCabecera}")
+                                        Log.d("*MAKITA*", "DocEntrySAP: ${cabecera.docEntrySAP}")
+                                        Log.d("*MAKITA*", "DocNumSAP: ${cabecera.docNumSAP}")
+
+                                        Log.d("*MAKITA", "DocEntry disponibles en detalles:")
+                                        detalles.forEach {
+                                            Log.d("*MAKITA*", "DocEntry=${it.DocEntry}, LineNum=${it.LineNum}, Item=${it.ItemCode}")
+                                        }
+
+                                        if (detallesFactura.isEmpty()) {
+                                            throw Exception(
+                                                "No se encontraron detalles para la factura ${cabecera.docNumSAP}."
                                             )
                                         }
 
-                                    if (!respuestaDetalle.success) {
-                                        throw Exception(
-                                            respuestaDetalle.message
-                                                ?: "No fue posible guardar el detalle."
+                                        val respuestaDetalle =
+                                            withContext(Dispatchers.IO) {
+                                                apiService.crearIngresoMercanciaDetalle(
+                                                    CrearIngresoMercanciaDetalleRequest(
+                                                        idCabecera = cabecera.idCabecera,
+                                                        detalles = detallesFactura
+                                                    )
+                                                )
+                                            }
+
+                                        if (!respuestaDetalle.success) {
+                                            throw Exception(
+                                                respuestaDetalle.message
+                                                    ?: "No fue posible guardar el detalle de la factura ${cabecera.docNumSAP}."
+                                            )
+                                        }
+
+                                        Log.i(
+                                            "MAKITA",
+                                            "Detalle creado: IdCabecera=${cabecera.idCabecera}, " +
+                                                    "DocEntrySAP=${cabecera.docEntrySAP}, " +
+                                                    "DocNumSAP=${cabecera.docNumSAP}"
                                         )
                                     }
 
+                                    // NAVEGAR A LA PRIMERA FACTURA
+                                    val primeraFactura = cabeceras.first()
+
                                     navController.navigate(
-                                        "lecturaIngresoMercancia/$idCabecera/$docEntrySAP/$docNum"
+                                        "lecturaIngresoMercancia/" +
+                                                "${primeraFactura.idCabecera}/" +
+                                                "${primeraFactura.docEntrySAP}/" +
+                                                "${primeraFactura.docNumSAP}"
                                     )
 
                                     Log.i(
                                         "MAKITA",
-                                        "Ingreso creado: idCabecera=$idCabecera, " +
-                                                "DocEntrySAP=$docEntrySAP, DocNumSAP=$docNum"
+                                        "Ingreso creado para BL=$numeroBL. " +
+                                                "Total de facturas=${cabeceras.size}"
                                     )
+
                                 } catch (e: Exception) {
                                     Log.e(
                                         "MAKITA",
@@ -274,6 +328,7 @@ fun DetalleFacturaReservaScreen(
                                     mensajeError =
                                         "No fue posible iniciar el ingreso: ${e.message}"
                                     showDialog = true
+
                                 } finally {
                                     iniciandoLectura = false
                                 }
@@ -344,7 +399,7 @@ fun DetalleFacturaReservaScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "BL: $numeroBL | FACTURAS: ${docNum.joinToString(", ")}",
+                            text = "Facturas de Reserva",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -439,7 +494,7 @@ fun DetalleFacturaReservaScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
 
                                     Text(
-                                        text = factura.JrnlMemo ?: "",
+                                        text = (factura.JrnlMemo ?: "").take(20),
                                         modifier = Modifier.weight(1f),
                                         fontSize = 11.sp,
                                         maxLines = 2,
@@ -456,11 +511,11 @@ fun DetalleFacturaReservaScreen(
                             onValueChange = { buscarItem = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(45.dp),
+                                .height(50.dp),
                             placeholder = {
                                 Text(
                                     "Busqueda por item",
-                                    fontSize = 12.sp,
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             },
@@ -500,7 +555,7 @@ fun DetalleFacturaReservaScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
                     }
 
                     // LISTA DE ARTÍCULOS
@@ -575,7 +630,7 @@ fun DetalleFacturaReservaScreen(
                                     ) {
                                         Text(
                                             text = "${item.ItemCode ?: ""} - " +
-                                                    "${item.Dscription?.take(25) ?: ""} - " +
+                                                    "${item.Dscription?.take(20) ?: ""} - " +
                                                     "${item.ItmsGrpNam?.take(25) ?: ""}",
                                             fontSize = 11.sp,
                                             color = Color.Red,
@@ -593,27 +648,45 @@ fun DetalleFacturaReservaScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         // BODEGA
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(start = 2.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                text = "BODEGA",
-                                                color = Color.DarkGray,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
 
-                                            Text(
-                                                text = item.WhsCode ?: "",
-                                                color = Color(0xFF1565C0),
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
+                                        ElevatedCard(
+                                            modifier = Modifier.weight(2f),
+                                            shape = RectangleShape,
+                                            elevation = CardDefaults.elevatedCardElevation(
+                                                defaultElevation = 4.dp
+                                            ),
+                                            colors = CardDefaults.elevatedCardColors(
+                                                containerColor = Color(0xFF00695C)
                                             )
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        horizontal = 5.dp,
+                                                        vertical = 5.dp
+                                                    ),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Text(
+                                                    text = "BODEGA",
+                                                    color = Color.White,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+
+                                                Text(
+                                                    text = item.WhsCode ?: "",
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
+
 
                                         val cantidadPendiente =
                                             (item.Quantity ?: 0.0) -
@@ -794,6 +867,7 @@ fun DetalleFacturaReservaScreen(
         )
     }
 }
+
 
 
 

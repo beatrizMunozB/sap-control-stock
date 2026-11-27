@@ -944,7 +944,16 @@ data class CrearIngresoMercanciaCabeceraRequest(
 )
 
 data class CrearIngresoMercanciaCabeceraData(
-    val idCabecera: Int
+    val numeroBL: String,
+    val totalFacturas: Int,
+    val cabeceras: List<IngresoMercanciaCabeceraCreada>
+)
+
+data class IngresoMercanciaCabeceraCreada(
+    val idCabecera: Int,
+    val docEntrySAP: Int,
+    val docNumSAP: Int,
+    val cabeceraCreada: Boolean
 )
 
 data class CrearIngresoMercanciaCabeceraApiResponse(
@@ -981,7 +990,7 @@ data class ValidarBodegaIngresoMercanciaRequest(
 )
 
 data class ValidarArticuloIngresoMercanciaRequest(
-    val idCabecera: Int,
+    val idCabeceras: List<Int>,
     val whsCode: String,
     val itemCode: String
 )
@@ -998,6 +1007,7 @@ data class ValidarArticuloIngresoMercanciaResponse(
     val data: ArticuloIngresoMercanciaData?,
     val message: String
 )
+
 
 data class ArticuloIngresoMercanciaData(
     @SerializedName("Id")
@@ -1025,17 +1035,24 @@ data class ArticuloIngresoMercanciaData(
     val cantidadCapturada: Double,
 
     @SerializedName("Estado")
-    val estado: String
+    val estado: String,
+
+    @SerializedName("CantidadPendienteTotal")
+    val cantidadPendienteTotal: Double = 0.0
 )
 
+
+
 data class RegistrarCapturaIngresoMercanciaRequest(
-    val idDetalle: Int,
+    val idCabeceras: List<Int>,
+    val itemCode: String,
     val numeroSerie: String? = null,
     val cantidad: Int,
     val whsCode: String,
     val barCode: String? = null,
     val usuario: String
 )
+
 
 data class RegistrarCapturaIngresoMercanciaApiResponse(
     val success: Boolean,
@@ -1044,13 +1061,26 @@ data class RegistrarCapturaIngresoMercanciaApiResponse(
 )
 
 data class RegistrarCapturaIngresoMercanciaData(
+    val numeroBL: String?,
+    val itemCode: String,
+    val cantidadRegistrada: Int,
+    val totalFacturasAfectadas: Int,
+    val distribuciones: List<RegistrarCapturaIngresoMercanciaDistribucion>
+)
+
+data class RegistrarCapturaIngresoMercanciaDistribucion(
     val idCaptura: Int,
     val idDetalle: Int,
+    val idCabecera: Int,
+    val docEntrySAP: Int,
+    val docNumSAP: Int,
     val itemCode: String,
+    val cantidadAsignada: Int,
     val cantidadCapturada: Int,
     val cantidadPendiente: Int,
     val estado: String
 )
+
 
 data class ObtenerIngresosCapturadosResponse(
     val success: Boolean,
@@ -1387,8 +1417,30 @@ data class EliminarCapturaSolicitudResponse(
 )
 
 
+data class FacturaReservaBL(
+    val DocEntry: Int,
+    val DocNum: Int,
+    val NumAtCard: String?,
+    val JrnlMemo: String?,
+    val DocDate: String?,
+    val CardCode: String?,
+    val CardName: String?,
+    val DocTotal: Double?,
+    val DocStatus: String?,
+    val U_BL: String,
+    val U_Contenedor: String?,
+    val U_InvoiceNo: String?
+)
+
+
+
 interface ApiService
 {
+
+
+    @GET("api/obtenerBLDisponibles")
+    suspend fun obtenerBLDisponibles(): Response<List<FacturaReservaBL>>
+
 
     @DELETE("api/eliminar-captura-solicitud/{idCaptura}")
     suspend fun eliminarCapturaSolicitud(
@@ -1467,9 +1519,9 @@ interface ApiService
     @GET("api/obtenerStockItemPorBodega")
     suspend fun obtenerStockItemPorBodega(@Query("bodega") bodega: String): ObtenerStockItemPorBodegaResponse
 
-    @POST("api/enviarIngresoMercanciaASAP/{docEntrySAP}")
+    @POST("api/enviarIngresoMercanciaASAP/{idCabecera}")
     suspend fun enviarIngresoMercanciaASAP(
-        @Path("docEntrySAP") docEntrySAP: Int
+        @Path("idCabecera") idCabecera: Int
     ): EnviarIngresoMercanciaASAPResponse
 
     @DELETE("api/eliminarCapturaIngresoMercancia/{idCaptura}")
@@ -1479,7 +1531,7 @@ interface ApiService
 
     @GET("api/obtenerIngresosCapturados/{docEntrySAP}")
     suspend fun obtenerIngresosCapturados(
-        @Path("docEntrySAP") docEntrySAP: Int
+        @Path("docEntrySAP") docEntrySAP: String
     ): ObtenerIngresosCapturadosResponse
 
     @POST("api/registrarCapturaIngresoMercancia")

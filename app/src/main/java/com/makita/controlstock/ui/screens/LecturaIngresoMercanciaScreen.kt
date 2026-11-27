@@ -79,11 +79,12 @@ import androidx.compose.foundation.border
 
 
 @Composable
+
 fun LecturaIngresoMercanciaScreen(
     navController: NavHostController,
-    idCabecera: Int,
-    docEntrySAP: Int,
-    docNum: Int
+    idCabeceras: List<Int>,
+    docEntrySAP: List<Int>,
+    docNum: List<Int>
 ) {
     var bodega by remember { mutableStateOf("") }
     var ubicacion by remember { mutableStateOf("") }
@@ -101,6 +102,7 @@ fun LecturaIngresoMercanciaScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val cantidadFocusRequester = remember { FocusRequester() }
     val itemFocusRequester = remember { FocusRequester() }
+
     var idDetalleIngreso by remember { mutableStateOf<Int?>(null) }
     var lineaDetalleIngreso by remember { mutableStateOf<Int?>(null) }
 
@@ -114,78 +116,75 @@ fun LecturaIngresoMercanciaScreen(
     var mensajeCaptura by remember { mutableStateOf("") }
 
     val coroutineScope = rememberCoroutineScope()
+
     var mostrarAviso by remember { mutableStateOf(false) }
     var tituloAviso by remember { mutableStateOf("Aviso") }
     var mensajeAviso by remember { mutableStateOf("") }
     var alCerrarAviso by remember { mutableStateOf<() -> Unit>({}) }
+    var showDialog by remember { mutableStateOf(false) }
 
+
+    // =========================================================
+    // LIMPIAR DATOS DEL ARTÍCULO
+    // =========================================================
 
     fun limpiarDatosArticulo(limpiarCodigo: Boolean = false) {
         if (limpiarCodigo) codigoArticulo = ""
+
         cantidadRecibir = ""
         descripcionArticulo = ""
         itemScaneado = ""
+
         articuloValidado = false
         cantidadValidada = false
+
         idDetalleIngreso = null
         lineaDetalleIngreso = null
+
         cantidadFacturaArticulo = 0.0
         cantidadCapturadaArticulo = 0.0
         cantidadPendienteArticulo = 0.0
+
         tipoItem = ""
         mensajeCaptura = ""
     }
 
+
     Log.d(
         "*MAKITA*",
-        "INGRESA A CAPTURA: idCabecera=$idCabecera, " +
-                "docEntrySAP=$docEntrySAP, docNum=$docNum"
+        "INGRESA A CAPTURA BL | " +
+                "idCabeceras=${idCabeceras.joinToString(",")} | " +
+                "docEntrySAP=${docEntrySAP.joinToString(",")} | " +
+                "docNum=${docNum.joinToString(",")}"
     )
 
+
     // =========================================================
-    // 1. OBTENER Y VALIDAR LA PRIMERA BODEGA
+    // 1. CONFIGURAR BODEGA LOG01 Y VALIDAR UBICACIONES
     // =========================================================
-    LaunchedEffect(idCabecera) {
+
+    LaunchedEffect(idCabeceras) {
+
         cargandoBodega = true
         mensajeError = ""
         bodega = ""
         ubicacion = ""
         manejaUbicacion = null
+
         limpiarDatosArticulo(limpiarCodigo = true)
 
         try {
-            val respuesta = withContext(Dispatchers.IO) {
-                apiService.obtenerPrimeraBodegaIngresoMercancia(idCabecera)
-            }
 
-            if (!respuesta.success || respuesta.data == null) {
-                mensajeError = respuesta.message
-                    ?: "No se encontró una bodega para este ingreso."
+            if (idCabeceras.isEmpty()) {
+                mensajeError =
+                    "No se recibieron las cabeceras de las facturas del BL."
+
                 return@LaunchedEffect
             }
 
-            val bodegaPropuesta = respuesta.data.whsCode.trim()
+            // Todas las facturas del BL se reciben en LOG04
 
-            Log.d(
-                "*MAKITA*",
-                "PRIMERA BODEGA: $bodegaPropuesta"
-            )
-
-            val validacionBodega = withContext(Dispatchers.IO) {
-                apiService.validarBodegaIngresoMercancia(
-                    ValidarBodegaIngresoMercanciaRequest(
-                        idCabecera = idCabecera,
-                        whsCode = bodegaPropuesta
-                    )
-                )
-            }
-
-            if (!validacionBodega.success || !validacionBodega.valida) {
-                mensajeError = validacionBodega.message.ifBlank {
-                    "La bodega no pertenece a este ingreso."
-                }
-                return@LaunchedEffect
-            }
+            val bodegaPropuesta = "LOG04"
 
             val respuestaUbicacion = withContext(Dispatchers.IO) {
                 apiService.validarManejaUbicacion(bodegaPropuesta)
@@ -205,6 +204,7 @@ fun LecturaIngresoMercanciaScreen(
             if (maneja == null) {
                 mensajeError =
                     "No fue posible determinar si la bodega maneja ubicaciones."
+
                 return@LaunchedEffect
             }
 
@@ -213,7 +213,7 @@ fun LecturaIngresoMercanciaScreen(
 
             Log.d(
                 "*MAKITA*",
-                "BODEGA VALIDADA: $bodega, " +
+                "BODEGA CONFIGURADA: $bodega, " +
                         "MANEJA UBICACIONES: $maneja"
             )
 
@@ -221,23 +221,28 @@ fun LecturaIngresoMercanciaScreen(
             throw e
 
         } catch (e: Exception) {
+
             Log.e(
                 "*MAKITA*",
-                "ERROR AL CARGAR LA BODEGA DEL INGRESO $idCabecera",
+                "ERROR AL CONFIGURAR LA BODEGA $bodega",
                 e
             )
 
-            mensajeError = "No fue posible cargar o validar la bodega."
+            mensajeError =
+                "No fue posible cargar o validar la bodega."
 
         } finally {
             cargandoBodega = false
         }
     }
 
+
     // =========================================================
-    // 2. ENFOCAR EL ESCÁNER CUANDO LA BODEGA NO USA UBICACIONES
+    // PASA DIRECTO AL ITEM BODEGA DE RECCEPCION LOG04 NO USA UBICACIONES
     // =========================================================
+
     LaunchedEffect(cargandoBodega, manejaUbicacion, bodega) {
+
         if (
             !cargandoBodega &&
             manejaUbicacion == false &&
@@ -247,20 +252,24 @@ fun LecturaIngresoMercanciaScreen(
 
             Log.d(
                 "*MAKITA*",
-                "BODEGA SIN UBICACIONES: ENFOCANDO ESCÁNER"
+                "BODEGA SIN UBICACIONES: ENFOCANDO SCANNER A ITEM"
             )
 
             itemFocusRequester.requestFocus()
         }
     }
 
+
     // =========================================================
-    // 3. VALIDAR AUTOMÁTICAMENTE EL ARTÍCULO ESCANEADO
+    // 3. VALIDAR AUTOMÁTICAMENTE EL ITEM
     // =========================================================
+
     LaunchedEffect(codigoArticulo) {
+
         val lectura = codigoArticulo
 
-        if (lectura.length < 20) {
+        // Permitir lectura de etiquetas de diferente longitud.
+        if (lectura.length < 3) {
             return@LaunchedEffect
         }
 
@@ -280,11 +289,27 @@ fun LecturaIngresoMercanciaScreen(
             return@LaunchedEffect
         }
 
-        val itemCode = lectura.substring(0, 20).trim()
+        val largoLectura = lectura.trim().length
+
+        Log.d(
+            "LECTURA",
+            "Texto: $lectura | Largo: $largoLectura"
+        )
+
+        // Si supera 20 caracteres, tomar los primeros 20.
+        // Si es menor, conservar todo lo leído.
+        // Por el nuevo formato de etiqueta
+
+        val itemCode = if (lectura.length > 20) {
+            lectura.substring(0, 20).trim()
+        } else {
+            lectura.trim()
+        }
+
 
         if (itemCode.isBlank()) {
             limpiarDatosArticulo(limpiarCodigo = true)
-            mensajeError = "El código leído está vacío o no es válido."
+            mensajeError = "El código leído no es válido."
             coroutineScope.launch {
                 delay(150)
                 itemFocusRequester.requestFocus()
@@ -293,21 +318,29 @@ fun LecturaIngresoMercanciaScreen(
         }
 
         validandoArticulo = true
+
         limpiarDatosArticulo(limpiarCodigo = false)
+
         mensajeError = ""
 
         try {
+
             Log.d(
                 "*MAKITA*",
-                "VALIDANDO ARTÍCULO | Item=$itemCode | " +
-                        "Bodega=$bodega | Cabecera=$idCabecera"
+                "VALIDANDO item | Item=$itemCode | " +
+                        "Bodega=$bodega | " +
+                        "Cabeceras=${idCabeceras.joinToString(",")}"
             )
 
-            // 1. Validar que el artículo exista en el detalle del ingreso.
+            // =================================================
+            // VALIDAR ARTÍCULO EN TODAS LAS FACTURAS DEL BL
+            // =================================================
+
             val respuesta = withContext(Dispatchers.IO) {
+
                 apiService.validarArticuloIngresoMercancia(
                     ValidarArticuloIngresoMercanciaRequest(
-                        idCabecera = idCabecera,
+                        idCabeceras = idCabeceras,
                         whsCode = bodega,
                         itemCode = itemCode
                     )
@@ -315,7 +348,6 @@ fun LecturaIngresoMercanciaScreen(
             }
 
             val detalle = respuesta.data
-
 
             Log.d(
                 "*MAKITA*",
@@ -326,12 +358,16 @@ fun LecturaIngresoMercanciaScreen(
                         "detalle=$detalle"
             )
 
-            if (!respuesta.success || !respuesta.valida || detalle == null) {
+            if (
+                !respuesta.success ||
+                !respuesta.valida ||
+                detalle == null
+            ) {
 
                 keyboardController?.hide()
-                mensajeError = ""
+
                 mensajeError = respuesta.message.ifBlank {
-                    "El item  no pertenece a esta factura de reserva o bodega."
+                    "El artículo no pertenece a las facturas del BL o a la bodega indicada."
                 }
 
                 tituloAviso = "Aviso"
@@ -348,10 +384,11 @@ fun LecturaIngresoMercanciaScreen(
 
                 mostrarAviso = true
 
-
                 Log.d(
                     "*MAKITA*",
-                    "ITEM RECHAZADO | Item=$itemCode | Mensaje=$mensajeError"
+                    "ITEM RECHAZADO | " +
+                            "Item=$itemCode | " +
+                            "Mensaje=$mensajeError"
                 )
 
                 limpiarDatosArticulo(limpiarCodigo = true)
@@ -359,32 +396,47 @@ fun LecturaIngresoMercanciaScreen(
                 return@LaunchedEffect
             }
 
+
+            // =================================================
+            // CONSULTAR TIPO DE ARTÍCULO
+            // =================================================
+
             val tipoConsultado = withContext(Dispatchers.IO) {
                 apiService.consultarTipoItem(detalle.itemCode)
             }.trim().uppercase()
 
             if (tipoConsultado.isBlank()) {
+
                 limpiarDatosArticulo(limpiarCodigo = true)
-                mensajeError = "No se pudo determinar el tipo del item."
+
+                mensajeError =
+                    "No se pudo determinar el tipo del artículo."
+
                 coroutineScope.launch {
                     delay(150)
                     itemFocusRequester.requestFocus()
                 }
+
                 return@LaunchedEffect
             }
 
-            // 3. Guardar una sola vez todos los datos del detalle validado.
+
+            // =================================================
+            // GUARDAR DATOS DEL PRIMER DETALLE COINCIDENTE
+            // =================================================
+
             idDetalleIngreso = detalle.id
             lineaDetalleIngreso = detalle.lineNum
+
             itemScaneado = detalle.itemCode
             descripcionArticulo = detalle.itemName ?: ""
+
             tipoItem = tipoConsultado
 
-            cantidadFacturaArticulo = detalle.cantidadFactura
+            cantidadFacturaArticulo   = detalle.cantidadFactura
             cantidadCapturadaArticulo = detalle.cantidadCapturada
-            cantidadPendienteArticulo = detalle.cantidadPendiente
+            cantidadPendienteArticulo = detalle.cantidadPendienteTotal
 
-            // Marcar como válido únicamente después de completar ambas validaciones.
             articuloValidado = true
             cantidadValidada = false
             cantidadRecibir = ""
@@ -400,17 +452,20 @@ fun LecturaIngresoMercanciaScreen(
                         "Tipo=$tipoItem | " +
                         "CantidadFactura=$cantidadFacturaArticulo | " +
                         "CantidadCapturada=$cantidadCapturadaArticulo | " +
-                        "CantidadPendiente=$cantidadPendienteArticulo"
+                        "PendientePrimeraFactura=$cantidadPendienteArticulo"
             )
 
             keyboardController?.hide()
+
             delay(100)
+
             cantidadFocusRequester.requestFocus()
 
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
 
         } catch (e: Exception) {
+
             Log.e(
                 "*MAKITA*",
                 "ERROR VALIDANDO ITEM: $itemCode",
@@ -418,7 +473,10 @@ fun LecturaIngresoMercanciaScreen(
             )
 
             limpiarDatosArticulo(limpiarCodigo = true)
-            mensajeError = "No fue posible validar el item."
+
+            mensajeError =
+                "No fue posible validar el artículo."
+
             coroutineScope.launch {
                 delay(150)
                 itemFocusRequester.requestFocus()
@@ -429,10 +487,17 @@ fun LecturaIngresoMercanciaScreen(
         }
     }
 
+
+    // =========================================================
+    // 4. VALIDAR CANTIDAD DE RECEPCIÓN
+    // =========================================================
+
+
+
     fun validarCantidadRecepcion(): Boolean {
 
         Log.d(
-            "*MAKITA*",
+            "MAKITA",
             "VALIDANDO CANTIDAD | " +
                     "Item=$itemScaneado | " +
                     "IdDetalle=$idDetalleIngreso | " +
@@ -443,8 +508,9 @@ fun LecturaIngresoMercanciaScreen(
         )
 
         if (!articuloValidado || idDetalleIngreso == null) {
-            mensajeError = "Primero debes validar el artículo."
+            mensajeError = "Primero debes validar el item."
             cantidadValidada = false
+            showDialog = true
             return false
         }
 
@@ -453,71 +519,34 @@ fun LecturaIngresoMercanciaScreen(
         if (cantidadIngresada == null || cantidadIngresada <= 0) {
             mensajeError = "Ingresa una cantidad mayor que cero."
             cantidadValidada = false
+            showDialog = true
             return false
         }
 
-        if (cantidadPendienteArticulo <= 0.0) {
-
-            val pendienteActual = cantidadPendienteArticulo
-
-            // SONIDO DE ALERTA: EL ARTÍCULO YA ESTÁ COMPLETO
-            val toneGenerator = ToneGenerator(
-                AudioManager.STREAM_ALARM,
-                100
-            )
-
-            toneGenerator.startTone(
-                ToneGenerator.TONE_CDMA_ABBR_ALERT,
-                350
-            )
-
-            val handler = Handler(Looper.getMainLooper())
-
-            handler.postDelayed({
-                toneGenerator.startTone(
-                    ToneGenerator.TONE_CDMA_ABBR_ALERT,
-                    350
-                )
-            }, 400)
-
-            handler.postDelayed({
-                toneGenerator.release()
-            }, 850)
-
+        if (cantidadIngresada > 10000) {
             mensajeError =
-                "El item ya completó la cantidad solicitada. " +
-                        "Pendiente actual: ${pendienteActual.toInt()}."
+                "La cantidad ingresada no puede superar las 10.000 unidades."
 
             cantidadValidada = false
-
-            Log.d(
-                "*MAKITA*",
-                "ARTÍCULO COMPLETADO | " +
-                        "Item=$itemScaneado | " +
-                        "IdDetalle=$idDetalleIngreso | " +
-                        "Pendiente=$pendienteActual.toInt()"
-            )
-
-            // Limpiar los datos del artículo actual y el código escaneado.
-            limpiarDatosArticulo(limpiarCodigo = true)
-
-            // Ocultar el teclado y volver al escáner.
-            keyboardController?.hide()
-
-            coroutineScope.launch {
-                delay(150)
-                itemFocusRequester.requestFocus()
-            }
-
+            showDialog = true
             return false
         }
 
-        if (cantidadIngresada.toDouble() > cantidadPendienteArticulo) {
+        if (cantidadIngresada > cantidadPendienteArticulo.toInt()) {
             mensajeError =
-                "La cantidad ingresada (${cantidadIngresada.toInt()}) supera " +
+                "La cantidad ingresada ($cantidadIngresada) supera " +
                         "la cantidad pendiente (${cantidadPendienteArticulo.toInt()})."
 
             cantidadValidada = false
+            showDialog = true
+
+            Log.w(
+                "MAKITA",
+                "CANTIDAD RECHAZADA | " +
+                        "Ingresada=$cantidadIngresada | " +
+                        "Pendiente=$cantidadPendienteArticulo"
+            )
+
             return false
         }
 
@@ -527,30 +556,34 @@ fun LecturaIngresoMercanciaScreen(
         keyboardController?.hide()
 
         Log.d(
-            "*MAKITA*",
-            "CANTIDAD VÁLIDA | " +
-                    "Item=$itemScaneado | " +
-                    "Cantidad=$cantidadIngresada | " +
-                    "Pendiente=$cantidadPendienteArticulo"
+            "MAKITA",
+            "CANTIDAD VÁLIDA | Item=$itemScaneado | " +
+                    "Cantidad=$cantidadIngresada"
         )
 
         return true
     }
 
+
+
+
     // =========================================================
-    // 4. INTERFAZ
+    // 5. INTERFAZ
     // =========================================================
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFFF2F2F2)
     ) {
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-
         ) {
-            // ENCABEZADO
 
+            // =================================================
+            // ENCABEZADO
+            // =================================================
 
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -562,17 +595,20 @@ fun LecturaIngresoMercanciaScreen(
                     containerColor = Color(0xFF00695C)
                 )
             ) {
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 30.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     IconButton(
                         onClick = {
                             navController.popBackStack()
                         }
                     ) {
+
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
                             contentDescription = "Volver",
@@ -583,6 +619,7 @@ fun LecturaIngresoMercanciaScreen(
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Text(
                             text = "FACTURA DE RESERVA",
                             fontSize = 18.sp,
@@ -591,13 +628,13 @@ fun LecturaIngresoMercanciaScreen(
                         )
 
                         Text(
-                            text = "Numero Documento: $docNum",
+                            text = "Documentos: ${docNum.joinToString(", ")}",
                             fontSize = 14.sp,
                             color = Color.White
                         )
 
                         Text(
-                            text = "Ingreso: $idCabecera",
+                            text = "Cantidad Items: ${idCabeceras.joinToString(", ")}",
                             fontSize = 12.sp,
                             color = Color.White
                         )
@@ -606,7 +643,12 @@ fun LecturaIngresoMercanciaScreen(
             }
 
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+
+            // =================================================
+            // TARJETA PRINCIPAL
+            // =================================================
 
             ElevatedCard(
                 modifier = Modifier
@@ -621,16 +663,18 @@ fun LecturaIngresoMercanciaScreen(
                     containerColor = Color.White
                 )
             ) {
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(12.dp)
+                        .padding(8.dp)
                 ) {
 
 
-
-            // BODEGA PROPUESTA
+                    // =============================================
+                    // BODEGA
+                    // =============================================
 
                     Column(
                         modifier = Modifier
@@ -642,7 +686,7 @@ fun LecturaIngresoMercanciaScreen(
                             )
                             .background(Color.White)
                     ) {
-                        // FILA 1: TÍTULO GRIS
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -652,26 +696,27 @@ fun LecturaIngresoMercanciaScreen(
                                     vertical = 8.dp
                                 )
                         ) {
+
                             Text(
-                                text = "INGRESE BODEGA",
+                                text = "BODEGA RECEPCION",
                                 fontSize = 12.sp,
                                 color = Color.DarkGray,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
 
-
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(60.dp)
-                                .background(Color.White)
+                                .height(40.dp)
+                                .background(Color(0xFFFFF9C4))
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
+
                             Text(
                                 text = bodega,
-                                fontSize = 17.sp,
+                                fontSize = 12.sp,
                                 color = Color.Black
                             )
                         }
@@ -679,91 +724,105 @@ fun LecturaIngresoMercanciaScreen(
 
 
                     if (cargandoBodega) {
-                Text(
-                    text = "Cargando y validando bodega...",
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = Color.DarkGray
-                )
-            }
 
-            // ESTADO DE UBICACIONES
-            when (manejaUbicacion) {
-                true -> {
-                    OutlinedTextField(
-                        value = ubicacion,
-                        onValueChange = {
-                            ubicacion = it.trim()
-                            limpiarDatosArticulo(limpiarCodigo = true)
-                            mensajeError = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text("Ubicación")
-                        },
-                        singleLine = true,
-                        enabled = !cargandoBodega
-                    )
-                }
-
-                false -> {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 7.dp),
-                        shape = RectangleShape,
-                        color = Color(0xFF4FC3F7),
-                        border = BorderStroke(
-                            1.dp,
-                            Color(0xFF039BE5)
+                        Text(
+                            text = "Cargando y validando bodega...",
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = Color.DarkGray
                         )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = 12.dp,
-                                vertical = 8.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                    }
+
+
+                    // =============================================
+                    // ESTADO DE UBICACIONES
+                    // =============================================
+
+                    when (manejaUbicacion) {
+
+                        true -> {
+
+                            OutlinedTextField(
+                                value = ubicacion,
+                                onValueChange = {
+                                    ubicacion = it.trim()
+                                    limpiarDatosArticulo(limpiarCodigo = true)
+                                    mensajeError = ""
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = {
+                                    Text("Ubicacion")
+                                },
+                                singleLine = true,
+                                enabled = !cargandoBodega
+                            )
+                        }
+
+                        false -> {
 
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 7.dp),
+                                shape = RectangleShape,
                                 color = Color(0xFF4FC3F7),
-                                shape = RectangleShape
+                                border = BorderStroke(
+                                    1.dp,
+                                    Color(0xFF039BE5)
+                                )
                             ) {
-                                Text(
-                                    text = "BODEGA SIN UBICACIONES",
+
+                                Row(
                                     modifier = Modifier.padding(
                                         horizontal = 12.dp,
-                                        vertical = 10.dp
+                                        vertical = 5.dp
                                     ),
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    textAlign = TextAlign.Center,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Color(0xFF4FC3F7),
+                                        shape = RectangleShape
+                                    ) {
+
+                                        Text(
+                                            text = "BODEGA SIN UBICACIONES",
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 6.dp
+                                            ),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
+
+                        null -> {
+
+                            Text(
+                                text = if (cargandoBodega) {
+                                    "Esperando validación de la bodega..."
+                                } else {
+                                    "No se pudo validar la bodega."
+                                },
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                color = Color.DarkGray
+                            )
+                        }
                     }
-                }
 
-                null -> {
-                    Text(
-                        text = if (cargandoBodega) {
-                            "Esperando validación de la bodega..."
-                        } else {
-                            "No se pudo validar la bodega."
-                        },
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = Color.DarkGray
-                    )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-            // ESCANEAR item
 
+                    // =============================================
+                    // ESCANEAR ITEM
+                    // =============================================
 
                     Column(
                         modifier = Modifier
@@ -771,7 +830,7 @@ fun LecturaIngresoMercanciaScreen(
                             .border(1.dp, Color.LightGray)
                             .background(Color.White)
                     ) {
-                        // FILA 1: TÍTULO CON FONDO GRIS
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -781,6 +840,7 @@ fun LecturaIngresoMercanciaScreen(
                                     vertical = 8.dp
                                 )
                         ) {
+
                             Text(
                                 text = "SCANEAR CODIGO",
                                 fontSize = 12.sp,
@@ -789,15 +849,15 @@ fun LecturaIngresoMercanciaScreen(
                             )
                         }
 
-
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(60.dp)
-                                .background(Color.White)
+                                .height(40.dp)
+                                .background(Color(0xFFFFF9C4))
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
+
                             BasicTextField(
                                 value = codigoArticulo,
                                 onValueChange = { newText ->
@@ -806,7 +866,8 @@ fun LecturaIngresoMercanciaScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .focusRequester(itemFocusRequester),
+                                    .focusRequester(itemFocusRequester)
+                                    .background(Color(0xFFFFF9C4)),
                                 singleLine = true,
                                 enabled = !cargandoBodega &&
                                         !validandoArticulo &&
@@ -822,52 +883,59 @@ fun LecturaIngresoMercanciaScreen(
                         }
                     }
 
-
-
                     if (validandoArticulo) {
-                Text(
-                    text = "Validando item...",
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = Color.DarkGray
-                )
-            }
 
-            // INFORMACIÓN DEL ARTÍCULO
-            if (descripcionArticulo.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Validando item...",
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = Color.DarkGray
+                        )
+                    }
 
-                Text(
-                    text = "Item       : $itemScaneado",
-                    fontWeight = FontWeight.Bold
-                )
 
-                Text(
-                    text = "Descripcion: $descripcionArticulo",
-                    fontWeight = FontWeight.Bold
-                )
+                    // =============================================
+                    // INFORMACIÓN DEL ARTÍCULO
+                    // =============================================
 
-                Text(
-                    text = "Cantidad factura: $cantidadFacturaArticulo",
-                    fontSize = 14.sp
-                )
+                    if (descripcionArticulo.isNotBlank()) {
 
-                Text(
-                    text = "Cantidad recibida: $cantidadCapturadaArticulo",
-                    fontSize = 14.sp
-                )
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = "Pendiente por recibir: $cantidadPendienteArticulo",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1565C0)
-                )
-            }
+                        Text(
+                            text = "Item       : $itemScaneado",
+                            fontWeight = FontWeight.Bold
+                        )
 
-            Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Descripcion: $descripcionArticulo",
+                            fontWeight = FontWeight.SemiBold
+                        )
 
-            //AQUI CANTIDAD
-            // AQUÍ CANTIDAD
+                        Text(
+                            text = "Cantidad factura (primera coincidencia): $cantidadFacturaArticulo",
+                            fontSize = 16.sp
+                        )
+
+                        Text(
+                            text = "Recibida en primera factura: $cantidadCapturadaArticulo",
+                            fontSize = 16.sp
+                        )
+
+                        Text(
+                            text = "Pendiente primera factura: $cantidadPendienteArticulo",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1565C0)
+                        )
+                    }
+
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+
+                    // =============================================
+                    // CANTIDAD
+                    // =============================================
 
                     Column(
                         modifier = Modifier
@@ -879,7 +947,7 @@ fun LecturaIngresoMercanciaScreen(
                             )
                             .background(Color.White)
                     ) {
-                        // FILA 1: TÍTULO GRIS
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -889,6 +957,7 @@ fun LecturaIngresoMercanciaScreen(
                                     vertical = 8.dp
                                 )
                         ) {
+
                             Text(
                                 text = "CANTIDAD",
                                 fontSize = 12.sp,
@@ -897,7 +966,6 @@ fun LecturaIngresoMercanciaScreen(
                             )
                         }
 
-                        // FILA 2: INGRESO DE CANTIDAD
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -906,6 +974,7 @@ fun LecturaIngresoMercanciaScreen(
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
+
                             BasicTextField(
                                 value = cantidadRecibir,
                                 onValueChange = {
@@ -937,238 +1006,300 @@ fun LecturaIngresoMercanciaScreen(
                         }
                     }
 
+
+                    // =============================================
+                    // BOTÓN REGISTRAR CAPTURA
+                    // =============================================
+
                     if (articuloValidado) {
 
-                //  BOTON REGISTRAR CAPTURA
-                Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Button(
-                        onClick = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
 
-                            if (!validarCantidadRecepcion()) {
-                                return@Button
-                            }
+                            Button(
+                                onClick = {
 
-                            if (
-                                !tipoItem.trim().uppercase().contains("HERRAMIENTAS") &&
-                                !tipoItem.trim().uppercase().contains("REPUESTOS") &&
-                                !tipoItem.trim().uppercase().contains("ACCESORIOS")
+                                    if (!validarCantidadRecepcion()) {
+                                        return@Button
+                                    }
+
+                                    if (
+                                        !tipoItem.trim().uppercase().contains("HERRAMIENTAS") &&
+                                        !tipoItem.trim().uppercase().contains("REPUESTOS") &&
+                                        !tipoItem.trim().uppercase().contains("ACCESORIOS")
+                                    ) {
+
+                                        mensajeError =
+                                            "Este tipo de item requiere un flujo de registro específico: $tipoItem"
+
+                                        return@Button
+                                    }
+
+                                    val cantidad = cantidadRecibir.toIntOrNull()
+                                    val usuario = Sesion.usuario.trim()
+
+                                    if (idCabeceras.isEmpty()) {
+
+                                        mensajeError =
+                                            "No se recibieron las facturas del BL."
+
+                                        return@Button
+                                    }
+
+                                    if (cantidad == null || cantidad <= 0) {
+
+                                        mensajeError =
+                                            "Ingresa una cantidad válida."
+
+                                        return@Button
+                                    }
+
+                                    if (usuario.isBlank()) {
+
+                                        mensajeError =
+                                            "No se encontró el usuario de la sesión."
+
+                                        return@Button
+                                    }
+
+                                    registrandoCaptura = true
+                                    mensajeError = ""
+                                    mensajeCaptura = ""
+
+                                    coroutineScope.launch {
+
+                                        try {
+
+                                            // =================================
+                                            // PREPARAR SOLICITUD
+                                            // =================================
+
+                                            val request =
+                                                RegistrarCapturaIngresoMercanciaRequest(
+                                                    idCabeceras = idCabeceras,
+                                                    itemCode = itemScaneado.trim(),
+                                                    numeroSerie = null,
+                                                    cantidad = cantidad,
+                                                    whsCode = bodega.trim(),
+                                                    barCode = if (manejaUbicacion == true) {
+                                                        ubicacion.trim().takeIf {
+                                                            it.isNotBlank()
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    usuario = usuario
+                                                )
+
+
+                                            Log.d(
+                                                "*MAKITA*",
+                                                "ENVIANDO CAPTURA BL | " +
+                                                        "Cabeceras=${idCabeceras.joinToString(",")} | " +
+                                                        "Item=$itemScaneado | " +
+                                                        "Cantidad=$cantidad | " +
+                                                        "Bodega=$bodega | " +
+                                                        "BarCode=${request.barCode} | " +
+                                                        "Usuario=$usuario"
+                                            )
+
+
+                                            // =================================
+                                            // LLAMAR AL BACKEND
+                                            // =================================
+
+                                            val respuesta = withContext(Dispatchers.IO) {
+                                                apiService.registrarCapturaIngresoMercancia(
+                                                    request
+                                                )
+                                            }
+
+
+                                            Log.d(
+                                                "*MAKITA*",
+                                                "RESPUESTA REGISTRO CAPTURA BL: $respuesta"
+                                            )
+
+
+                                            val data = respuesta.data
+
+                                            if (
+                                                respuesta.success &&
+                                                data != null
+                                            ) {
+
+                                                val resumenDistribucion =
+                                                    data.distribuciones.joinToString(" | ") {
+                                                            distribucion ->
+
+                                                        "Factura ${distribucion.docNumSAP}: " +
+                                                                "${distribucion.cantidadAsignada} unidad(es)"
+                                                    }
+
+                                                mensajeCaptura =
+                                                    "Captura registrada: ${data.cantidadRegistrada} " +
+                                                            "unidad(es) distribuidas en " +
+                                                            "${data.totalFacturasAfectadas} factura(s)."
+
+                                                mensajeError = ""
+
+                                                Log.d(
+                                                    "*MAKITA*",
+                                                    "CAPTURA BL REGISTRADA | " +
+                                                            "BL=${data.numeroBL} | " +
+                                                            "Item=${data.itemCode} | " +
+                                                            "Cantidad=${data.cantidadRegistrada} | " +
+                                                            "Distribuciones=$resumenDistribucion"
+                                                )
+
+
+                                                // Registrar en Logcat cada factura afectada.
+                                                data.distribuciones.forEach { distribucion ->
+
+                                                    Log.d(
+                                                        "*MAKITA*",
+                                                        "FACTURA AFECTADA | " +
+                                                                "IdCabecera=${distribucion.idCabecera} | " +
+                                                                "DocNum=${distribucion.docNumSAP} | " +
+                                                                "IdDetalle=${distribucion.idDetalle} | " +
+                                                                "Asignada=${distribucion.cantidadAsignada} | " +
+                                                                "Pendiente=${distribucion.cantidadPendiente} | " +
+                                                                "Estado=${distribucion.estado}"
+                                                    )
+                                                }
+
+
+                                                // =================================
+                                                // PREPARAR SIGUIENTE LECTURA
+                                                // =================================
+
+                                                limpiarDatosArticulo(limpiarCodigo = true)
+
+                                                keyboardController?.hide()
+
+                                                delay(100)
+
+                                                itemFocusRequester.requestFocus()
+
+                                            } else {
+
+                                                mensajeError = respuesta.message
+                                                    ?: "No fue posible registrar la captura."
+                                            }
+
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+
+                                        } catch (e: Exception) {
+
+                                            Log.e(
+                                                "*MAKITA*",
+                                                "ERROR REGISTRANDO CAPTURA DE INGRESO",
+                                                e
+                                            )
+
+                                            mensajeError =
+                                                "Error al registrar la captura. Revisa Logcat y el backend."
+
+                                        } finally {
+                                            registrandoCaptura = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .width(300.dp)
+                                    .height(50.dp),
+
+                                shape = RectangleShape,
+
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF4FC3F7),
+                                    contentColor = Color.White
+                                ),
+
+                                enabled = articuloValidado &&
+                                        cantidadRecibir.isNotBlank() &&
+                                        !registrandoCaptura
+
                             ) {
-                                mensajeError =
-                                    "Este tipo de iten requiere un flujo de registro específico: $tipoItem"
-                                return@Button
-                            }
 
-                            val detalleId = idDetalleIngreso
-                            val cantidad = cantidadRecibir.toIntOrNull()
-                            val usuario = Sesion.usuario.trim()
-
-                            if (detalleId == null) {
-                                mensajeError = "No se encontró el detalle del ingreso."
-                                return@Button
-                            }
-
-                            if (cantidad == null || cantidad <= 0) {
-                                mensajeError = "Ingresa una cantidad válida."
-                                return@Button
-                            }
-
-                            if (usuario.isBlank()) {
-                                mensajeError = "No se encontró el usuario de la sesión."
-                                return@Button
-                            }
-
-                            registrandoCaptura = true
-                            mensajeError = ""
-                            mensajeCaptura = ""
-
-                            coroutineScope.launch {
-                                try {
-                                    val request = RegistrarCapturaIngresoMercanciaRequest(
-                                        idDetalle = detalleId,
-                                        numeroSerie = null,
-                                        cantidad = cantidad,
-                                        whsCode = bodega.trim(),
-                                        barCode = if (manejaUbicacion == true) {
-                                            ubicacion.trim().takeIf { it.isNotBlank() }
-                                        } else {
-                                            null
-                                        },
-                                        usuario = usuario
-                                    )
-
-                                    Log.d(
-                                        "*MAKITA*",
-                                        "ENVIANDO CAPTURA | " +
-                                                "IdDetalle=$detalleId | " +
-                                                "Item=$itemScaneado | " +
-                                                "Cantidad=$cantidad | " +
-                                                "Pendiente=$cantidadPendienteArticulo | " +
-                                                "Bodega=$bodega | " +
-                                                "BarCode=${request.barCode} | " +
-                                                "Usuario=$usuario"
-                                    )
-
-                                    val respuesta = withContext(Dispatchers.IO) {
-                                        apiService.registrarCapturaIngresoMercancia(request)
-                                    }
-
-                                    Log.d(
-                                        "*MAKITA*",
-                                        "RESPUESTA REGISTRO CAPTURA: $respuesta"
-                                    )
-
-                                    val data = respuesta.data
-
-                                    if (respuesta.success && data != null) {
-
-                                        // Actualizar cantidades con los valores del backend.
-                                        cantidadCapturadaArticulo =
-                                            data.cantidadCapturada.toDouble()
-
-                                        cantidadPendienteArticulo =
-                                            data.cantidadPendiente.toDouble()
-
-                                        cantidadFacturaArticulo =
-                                            cantidadCapturadaArticulo + cantidadPendienteArticulo
-
-                                        mensajeCaptura = respuesta.message
-                                            ?: "Captura registrada correctamente."
-
-                                        mensajeError = ""
-
-                                        Log.d(
-                                            "*MAKITA*",
-                                            "CAPTURA REGISTRADA | " +
-                                                    "IdCaptura=${data.idCaptura} | " +
-                                                    "Capturado=${data.cantidadCapturada} | " +
-                                                    "Pendiente=${data.cantidadPendiente} | " +
-                                                    "Estado=${data.estado}"
-                                        )
-
-                                        // Preparar la pantalla para otra lectura.
-                                        codigoArticulo = ""
-                                        itemScaneado = ""
-                                        descripcionArticulo = ""
-                                        cantidadRecibir = ""
-                                        articuloValidado = false
-                                        cantidadValidada = false
-
-                                        idDetalleIngreso = null
-                                        lineaDetalleIngreso = null
-                                        tipoItem = ""
-
-                                        delay(100)
-                                        itemFocusRequester.requestFocus()
-
+                                Text(
+                                    text = if (registrandoCaptura) {
+                                        "REGISTRANDO CAPTURA..."
                                     } else {
-                                        mensajeError = respuesta.message
-                                            ?: "No fue posible registrar la captura."
+                                        "REGISTRAR CAPTURA"
                                     }
-
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-
-                                } catch (e: Exception) {
-                                    Log.e(
-                                        "*MAKITA*",
-                                        "ERROR REGISTRANDO CAPTURA DE INGRESO",
-                                        e
-                                    )
-
-                                    mensajeError =
-                                        "Error al registrar la captura. Revisa Logcat y el backend."
-
-                                } finally {
-                                    registrandoCaptura = false
-                                }
+                                )
                             }
-                        },
-                        modifier = Modifier
-                            .width(300.dp)
-                            .height(50.dp),
+                        }
+                    }
 
-                        shape = RectangleShape,
 
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF4FC3F7),
-                            contentColor = Color.White
-                        ),
-                        enabled = articuloValidado &&
-                                cantidadRecibir.isNotBlank() &&
-                                !registrandoCaptura
-                    ) {
+                    // =============================================
+                    // MENSAJE DE CAPTURA
+                    // =============================================
+
+                    if (mensajeCaptura.isNotBlank()) {
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         Text(
-                            text = if (registrandoCaptura) {
-                                "REGISTRANDO CAPTURA..."
-                            } else {
-                                "REGISTRAR CAPTURA"
-                            }
+                            text = mensajeCaptura,
+                            color = Color(0xFF2E7D32),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
                         )
                     }
-                }
-            } // Fin de if (articuloValidado)
-
-            if (mensajeCaptura.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = mensajeCaptura,
-                    color = Color(0xFF2E7D32),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-
-                Text(
-                    text = "Total recibido: $cantidadCapturadaArticulo",
-                    fontSize = 14.sp
-                )
-
-                Text(
-                    text = "Pendiente: $cantidadPendienteArticulo",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
 
 
-            // MENSAJE DE ERROR
-            if (mensajeError.isNotBlank()) {
+                    // =============================================
+                    // MENSAJE DE ERROR
+                    // =============================================
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    if (mensajeError.isNotBlank()) {
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFF4FC3F7),
-                    shape = RectangleShape
-                ) {
-                    Text(
-                        text = mensajeError,
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 10.dp
-                        ),
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                } // Cierra la Column interior de la tarjeta
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF4FC3F7),
+                            shape = RectangleShape
+                        ) {
+
+                            Text(
+                                text = mensajeError,
+                                modifier = Modifier.padding(
+                                    horizontal = 12.dp,
+                                    vertical = 10.dp
+                                ),
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                } // Cierra Column interior de la tarjeta
             } // Cierra ElevatedCard
-
-
-
-
-
         }
+
+        if (showDialog) {
+            mostrarDialogo(
+                titulo = "Validando cantidad",
+                mensaje = mensajeError,
+                onDismiss = {
+                    showDialog = false
+                    mensajeError = ""
+                }
+            )
+        }
+
     }
 }
 

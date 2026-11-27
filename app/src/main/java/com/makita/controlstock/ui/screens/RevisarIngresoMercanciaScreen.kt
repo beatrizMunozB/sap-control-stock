@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -60,10 +61,11 @@ import kotlinx.coroutines.launch
 
 
 @Composable
+
 fun RevisarIngresoMercanciaScreen(
     navController: NavHostController,
-    docEntrySAP: Int,
-    docNum: Int
+    docEntrySAP: List<Int>,
+    docNum: List<Int>
 ) {
     var capturas by remember {
         mutableStateOf<List<IngresoCapturadoResponse>>(emptyList())
@@ -90,7 +92,7 @@ fun RevisarIngresoMercanciaScreen(
     val coroutineScope = rememberCoroutineScope()
 
     // =====================================================
-    // 1. CONSULTAR CAPTURAS DE LA FACTURA
+    // 1. CONSULTAR CAPTURAS DE LAS FACTURAS DEL BL
     // =====================================================
     LaunchedEffect(docEntrySAP, recargaCapturas) {
         cargando = true
@@ -104,11 +106,25 @@ fun RevisarIngresoMercanciaScreen(
             )
 
             val respuesta = withContext(Dispatchers.IO) {
-                apiService.obtenerIngresosCapturados(docEntrySAP)
+                apiService.obtenerIngresosCapturados(
+                    docEntrySAP.joinToString(",")
+                )
             }
 
             if (respuesta.success) {
+
                 capturas = respuesta.data
+
+                capturas.forEach { captura ->
+                    Log.d(
+                        "MAKITA_INGRESO",
+                        "CAPTURA | IdCabecera=${captura.IdCabecera} | " +
+                                "IdCaptura=${captura.IdCaptura} | " +
+                                "Factura=${captura.DocNumSAP} | " +
+                                "Item=${captura.ItemCode} | " +
+                                "Cantidad=${captura.Cantidad}"
+                    )
+                }
 
                 Log.d(
                     "*MAKITA*INGRESO*",
@@ -118,8 +134,10 @@ fun RevisarIngresoMercanciaScreen(
                 mensajeError = respuesta.message
                     ?: "No fue posible consultar las capturas."
             }
+
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+
         } catch (e: Exception) {
             Log.e(
                 "*MAKITA*INGRESO*",
@@ -128,21 +146,52 @@ fun RevisarIngresoMercanciaScreen(
             )
 
             mensajeError = "Error al consultar los ingresos capturados."
+
         } finally {
             cargando = false
         }
     }
 
     // =====================================================
-    // 2. ENVIAR INGRESO A SAP
+    // 2. ENVIAR INGRESOS A SAP
     // =====================================================
     fun enviarIngresoASAP() {
+
         if (
             enviandoASAP ||
             cargando ||
             capturas.isEmpty() ||
             capturas.any { it.Procesado }
         ) {
+            return
+        }
+
+        // Obtener las cabeceras locales correspondientes
+        // a cada factura, respetando el orden del BL.
+        val cabeceras = docNum.mapNotNull { numeroFactura ->
+            capturas.firstOrNull {
+                it.DocNumSAP == numeroFactura
+            }?.let {
+                it.IdCabecera
+            }
+        }.distinct()
+
+        if (cabeceras.isEmpty()) {
+            mensajeEnvioSAP =
+                "No se encontraron las cabeceras locales de las facturas."
+
+            envioSAPExitoso = false
+            mostrarDialogoEnvioSAP = true
+            return
+        }
+
+        if (cabeceras.size != docNum.distinct().size) {
+            mensajeEnvioSAP =
+                "No se encontraron todas las cabeceras correspondientes " +
+                        "a las facturas del BL. No se realizó ningún envío."
+
+            envioSAPExitoso = false
+            mostrarDialogoEnvioSAP = true
             return
         }
 
@@ -154,41 +203,112 @@ fun RevisarIngresoMercanciaScreen(
 
         coroutineScope.launch {
             try {
+
+                val entradasSAP = mutableListOf<Int>()
+                val erroresEnvioSAP = mutableListOf<String>()
+
                 Log.d(
                     "*MAKITA*INGRESO*",
-                    "ENVIANDO INGRESO A SAP | DocEntrySAP=$docEntrySAP"
+                    "INICIANDO ENVÍO A SAP | " +
+                            "Total facturas=${cabeceras.size}"
                 )
 
-                val respuesta = withContext(Dispatchers.IO) {
-                    apiService.enviarIngresoMercanciaASAP(docEntrySAP)
-                }
+                // =========================================
+                // ENVIAR UNA FACTURA A LA VEZ
+                // =========================================
+                for (i in cabeceras.indices) {
 
-                if (respuesta.success) {
-                    envioSAPExitoso = true
-                    numeroEntradaSAP = respuesta.data?.docNumSAP
-
-                    mensajeEnvioSAP = if (numeroEntradaSAP != null) {
-                        "La entrada de mercancías se creó correctamente en SAP."
-                    } else {
-                        respuesta.message
-                            ?: "El backend confirmó el envío a SAP."
-                    }
+                    val idCabecera = cabeceras[i]
+                    val numeroFactura = docNum[i]
 
                     Log.d(
                         "*MAKITA*INGRESO*",
-                        "INGRESO ENVIADO A SAP | " +
-                                "DocEntry reserva=$docEntrySAP | " +
-                                "DocNum entrada=${numeroEntradaSAP ?: "No informado"}"
+                        "ENVIANDO FACTURA | " +
+                                "IdCabecera=$idCabecera | " +
+                                "DocNumSAP=$numeroFactura"
                     )
 
-                    // Recargar las capturas. El backend debe haberlas marcado
-                    // como procesadas después de crear correctamente el documento.
+                    val respuesta = withContext(Dispatchers.IO) {
+                        apiService.enviarIngresoMercanciaASAP(
+                            idCabecera
+                        )
+                    }
+
+                    if (respuesta.success) {
+
+                        val docNumEntrada = respuesta.data?.docNumSAP
+
+                        if (docNumEntrada != null) {
+
+                            entradasSAP.add(docNumEntrada)
+
+                            Log.d(
+                                "*MAKITA*INGRESO*",
+                                "INGRESO CREADO EN SAP | " +
+                                        "Factura=$numeroFactura | " +
+                                        "IdCabecera=$idCabecera | " +
+                                        "DocNumEntrada=$docNumEntrada"
+                            )
+
+                        } else {
+
+                            erroresEnvioSAP.add(
+                                "Factura $numeroFactura: SAP no informó " +
+                                        "el número de entrada."
+                            )
+
+                            break
+                        }
+
+                    } else {
+
+                        val mensaje = respuesta.message
+                            ?: "No fue posible enviar la factura a SAP."
+
+                        erroresEnvioSAP.add(
+                            "Factura $numeroFactura: $mensaje"
+                        )
+
+                        Log.e(
+                            "*MAKITA*INGRESO*",
+                            "ERROR ENVIANDO FACTURA | " +
+                                    "Factura=$numeroFactura | " +
+                                    "IdCabecera=$idCabecera | " +
+                                    "Mensaje=$mensaje"
+                        )
+
+                        // Detener el proceso si una factura falla.
+                        break
+                    }
+                }
+
+                // =========================================
+                // RESULTADO GENERAL DEL ENVÍO
+                // =========================================
+                envioSAPExitoso =
+                    erroresEnvioSAP.isEmpty() &&
+                            entradasSAP.size == cabeceras.size
+
+                numeroEntradaSAP = entradasSAP.firstOrNull()
+
+                if (envioSAPExitoso) {
+
+                    mensajeEnvioSAP =
+                        "Todas las facturas fueron enviadas correctamente a SAP.\n\n" +
+                                "Entradas SAP: ${entradasSAP.joinToString(", ")}"
+
+                    // Recargar las capturas después de completar
+                    // todos los envíos.
                     recargaCapturas++
 
                 } else {
-                    envioSAPExitoso = false
-                    mensajeEnvioSAP = respuesta.message
-                        ?: "No fue posible enviar el ingreso a SAP."
+
+                    mensajeEnvioSAP =
+                        "No fue posible completar el envío de todas las facturas.\n\n" +
+                                "Entradas SAP creadas: " +
+                                "${entradasSAP.joinToString(", ").ifBlank { "Ninguna" }}" +
+                                "\n\nErrores:\n" +
+                                erroresEnvioSAP.joinToString("\n")
                 }
 
                 mostrarDialogoEnvioSAP = true
@@ -197,6 +317,7 @@ fun RevisarIngresoMercanciaScreen(
                 throw e
 
             } catch (e: retrofit2.HttpException) {
+
                 val cuerpoError = try {
                     e.response()?.errorBody()?.string()
                 } catch (_: Exception) {
@@ -224,10 +345,11 @@ fun RevisarIngresoMercanciaScreen(
                 mostrarDialogoEnvioSAP = true
 
             } catch (e: Exception) {
+
                 envioSAPExitoso = false
                 mensajeEnvioSAP =
                     "No fue posible confirmar el envío a SAP. " +
-                            "Verifica el estado del documento antes de volver a intentarlo."
+                            "Verifica el estado de los documentos antes de volver a intentarlo."
 
                 Log.e(
                     "*MAKITA*INGRESO*",
@@ -584,27 +706,51 @@ fun RevisarIngresoMercanciaScreen(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    // CANTIDAD DE ESTA CAPTURA - DESTACADA
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Color(0xFFE3F2FD),
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(
+                                                horizontal = 10.dp,
+                                                vertical = 8.dp
+                                            )
                                     ) {
-                                        Text(
-                                            text = "Esta captura: ${captura.Cantidad}",
-                                            modifier = Modifier.weight(1f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = "CANTIDAD DE ESTA CAPTURA",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF1565C0),
+                                                fontWeight = FontWeight.Bold
+                                            )
 
-                                        Text(
-                                            text = "Usuario: ${captura.Usuario}",
-                                            fontSize = 11.sp,
-                                            color = Color.DarkGray,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                            Text(
+                                                text = "${captura.Cantidad.toInt()} UNIDADES",
+                                                fontSize = 17.sp,
+                                                color = Color(0xFF1565C0),
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
                                     }
+
+                                    Spacer(modifier = Modifier.height(5.dp))
+
+                                    // USUARIO
+                                    Text(
+                                        text = "Usuario: ${captura.Usuario}",
+                                        fontSize = 11.sp,
+                                        color = Color.DarkGray,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
 
                                     if (!captura.BarCode.isNullOrBlank()) {
                                         Text(
@@ -732,6 +878,7 @@ fun RevisarIngresoMercanciaScreen(
 
                                     // Volver a consultar las capturas.
                                     recargaCapturas++
+
                                 } else {
                                     mensajeDialogo = respuesta.message
                                         ?: "No fue posible eliminar la captura."
@@ -828,3 +975,4 @@ fun RevisarIngresoMercanciaScreen(
         )
     }
 }
+

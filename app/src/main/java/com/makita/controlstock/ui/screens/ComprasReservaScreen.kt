@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Person
@@ -47,8 +48,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import com.makita.controlstock.data.network.FacturaReservaBL
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
+
+
 fun ComprasReservaScreen(
     navController: NavHostController
 ) {
@@ -56,27 +64,49 @@ fun ComprasReservaScreen(
     var numeroFactura by remember { mutableStateOf("") }
     var socioNegocio by remember { mutableStateOf("") }
     var numAtCard by remember { mutableStateOf("") }
-    var facturas by remember { mutableStateOf<List< FacturaReservaResponse>>(emptyList()) }
+
+    var facturas by remember {
+        mutableStateOf<List<FacturaReservaResponse>>(emptyList())
+    }
+
     var mensajeError by remember { mutableStateOf("") }
     var showDialog by remember { mutableStateOf(false) }
     var cargando by remember { mutableStateOf(false) }
+
     val socioNegocioFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    var numeroBL by remember { mutableStateOf("") }
     val keyboardController = LocalSoftwareKeyboardController.current
-    var foliosSeleccionados by remember { mutableStateOf(setOf<String>()) }
-    var facturasSeleccionadas by remember { mutableStateOf(emptyList<FacturaReservaResponse>()) }
+
+    var numeroBL by remember { mutableStateOf("") }
+    var mostrarBL by remember { mutableStateOf(false) }
+
+    var foliosSeleccionados by remember {
+        mutableStateOf(setOf<String>())
+    }
+
+    var facturasSeleccionadas by remember {
+        mutableStateOf(emptyList<FacturaReservaResponse>())
+    }
+
+    var blDisponibles by remember {
+        mutableStateOf<List<FacturaReservaBL>>(emptyList())
+    }
+
+    val blFiltrados = blDisponibles
+        .map { it.U_BL.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .filter {
+            numeroBL.isBlank() ||
+                    it.contains(numeroBL.trim(), ignoreCase = true)
+        }
 
     fun validarSocioNegocio() {
 
-        if (socioNegocio.trim().isEmpty()) {
-            return
-        }
+        if (socioNegocio.trim().isEmpty()) return
 
         CoroutineScope(Dispatchers.Main).launch {
-
             try {
-
                 val respuesta = apiService.validarSocioNegocio(
                     socioNegocio.trim()
                 )
@@ -93,7 +123,6 @@ fun ComprasReservaScreen(
                     socioNegocio = socio.CardCode ?: ""
 
                 } else {
-
                     mensajeError =
                         respuesta.message ?: "Socio de Negocio no encontrado"
 
@@ -102,11 +131,7 @@ fun ComprasReservaScreen(
 
             } catch (e: Exception) {
 
-                Log.e(
-                    "*MAKITA*",
-                    "Error validando Socio de Negocio",
-                    e
-                )
+                Log.e("*MAKITA*", "Error validando Socio de Negocio", e)
 
                 socioNegocio = ""
 
@@ -114,21 +139,17 @@ fun ComprasReservaScreen(
                     "Socio de Negocio no encontrado.\n\n" +
                             "Verifique el código ingresado e intente nuevamente."
 
-                showDialog= true
-
+                showDialog = true
             }
         }
     }
+
     fun validarNumeroFacturaReserva() {
 
-        if (numeroFactura.trim().isEmpty()) {
-            return
-        }
+        if (numeroFactura.trim().isEmpty()) return
 
         CoroutineScope(Dispatchers.Main).launch {
-
             try {
-
                 val respuesta = apiService.obtenerFacturasReserva(
                     numeroFactura = numeroFactura.trim(),
                     socioNegocio = "",
@@ -145,7 +166,6 @@ fun ComprasReservaScreen(
                     )
 
                 } else {
-
                     mensajeError = "Factura de reserva no encontrada"
                     showDialog = true
                 }
@@ -163,22 +183,21 @@ fun ComprasReservaScreen(
             }
         }
     }
+
     suspend fun buscarFacturasReserva() {
 
         try {
-
             cargando = true
-
 
             val resultado = apiService.obtenerFacturasReserva(
                 numeroFactura = numeroFactura.trim(),
                 socioNegocio = socioNegocio.trim(),
                 numAtCard = numAtCard.trim(),
                 numeroBL = numeroBL.trim()
-
             )
 
             if (resultado.success) {
+
                 facturas = resultado.data ?: emptyList()
 
                 Log.d(
@@ -191,10 +210,7 @@ fun ComprasReservaScreen(
                     showDialog = true
                 }
 
-            }
-            else
-            {
-
+            } else {
                 facturas = emptyList()
                 mensajeError = "No fue posible obtener las facturas de reserva"
                 showDialog = true
@@ -209,7 +225,9 @@ fun ComprasReservaScreen(
             )
 
             facturas = emptyList()
-            mensajeError = "Error al obtener las facturas de reserva: ${e.message}"
+            mensajeError =
+                "Error al obtener las facturas de reserva: ${e.message}"
+
             showDialog = true
 
         } finally {
@@ -219,13 +237,10 @@ fun ComprasReservaScreen(
 
     fun validarNumeroBL() {
 
-        if (numeroBL.trim().isEmpty()) {
-            return
-        }
+        if (numeroBL.trim().isEmpty()) return
 
         CoroutineScope(Dispatchers.Main).launch {
             try {
-
                 val respuesta = apiService.validarNumeroBL(
                     numeroBL = numeroBL.trim()
                 )
@@ -240,8 +255,9 @@ fun ComprasReservaScreen(
                     )
 
                 } else {
+                    mensajeError =
+                        "Factura de reserva con BL ${numeroBL.trim()} no encontrada"
 
-                    mensajeError = "Factura de reserva con BL ${numeroBL.trim()} no encontrada"
                     showDialog = true
                 }
 
@@ -259,8 +275,44 @@ fun ComprasReservaScreen(
         }
     }
 
+    suspend fun cargarBLDisponibles() {
+
+        try {
+            val response = apiService.obtenerBLDisponibles()
+
+            if (response.isSuccessful) {
+
+                blDisponibles = response.body() ?: emptyList()
+
+                Log.d(
+                    "*MAKITA*",
+                    "BL disponibles cargados: ${blDisponibles.size}"
+                )
+
+                Log.d(
+                    "*MAKITA*",
+                    "Listado BL: ${blDisponibles.map { it.U_BL }.distinct()}"
+                )
+
+            } else {
+                Log.e(
+                    "*MAKITA*",
+                    "Error cargando BL: ${response.code()}"
+                )
+            }
+
+        } catch (e: Exception) {
+            Log.e(
+                "*MAKITA*",
+                "Error cargando BL disponibles",
+                e
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
         buscarFacturasReserva()
+        cargarBLDisponibles()
     }
 
     Surface(
@@ -268,11 +320,15 @@ fun ComprasReservaScreen(
         color = Color(0xFFF2F2F2)
     ) {
 
+        // CONTENEDOR PRINCIPAL: RESPETA LA BARRA DE NAVEGACIÓN ANDROID
+
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
 
-
+            // ENCABEZADO
 
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -288,7 +344,12 @@ fun ComprasReservaScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = 10.dp),
+                        .padding(
+                            start = 10.dp,
+                            end = 10.dp,
+                            top = 18.dp,
+                            bottom = 10.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
 
@@ -297,7 +358,6 @@ fun ComprasReservaScreen(
                             navController.popBackStack()
                         }
                     ) {
-
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
                             contentDescription = null,
@@ -317,21 +377,28 @@ fun ComprasReservaScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // CONTENIDO DE LA PANTALLA
+
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .padding(horizontal = 8.dp)
             ) {
 
+                // FILA 1: FACTURA Y SOCIO DE NEGOCIO
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+
                     // DOCNUM SAP
+
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -355,13 +422,12 @@ fun ComprasReservaScreen(
                             BasicTextField(
                                 value = numeroFactura,
                                 onValueChange = { texto ->
-                                    val cleanedText = texto
+
+                                    numeroFactura = texto
                                         .replace("\n", "")
                                         .replace("\r", "")
                                         .replace("\t", "")
                                         .take(13)
-
-                                    numeroFactura = cleanedText
                                 },
                                 singleLine = true,
                                 textStyle = MakitaTextStyles.FieldValue,
@@ -372,6 +438,7 @@ fun ComprasReservaScreen(
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         keyboardController?.hide()
+
                                         if (numeroFactura.isNotBlank()) {
                                             scope.launch {
                                                 validarNumeroFacturaReserva()
@@ -399,9 +466,11 @@ fun ComprasReservaScreen(
                     }
 
                     // SOCIO NEGOCIO
+
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -440,6 +509,7 @@ fun ComprasReservaScreen(
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         keyboardController?.hide()
+
                                         if (socioNegocio.isNotBlank()) {
                                             validarSocioNegocio()
                                         }
@@ -466,17 +536,19 @@ fun ComprasReservaScreen(
                     }
                 }
 
-                // FILA 2
-
+                // FILA 2: REFERENCIA Y BL
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+
                     // NRO REFERENCIA
+
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -530,9 +602,11 @@ fun ComprasReservaScreen(
                     }
 
                     // NRO. DE BL
+
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -546,13 +620,14 @@ fun ComprasReservaScreen(
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFFFFF9C4))
-                                .padding(horizontal = 8.dp),
-                            contentAlignment = Alignment.CenterStart
+                        ExposedDropdownMenuBox(
+                            expanded = mostrarBL && blFiltrados.isNotEmpty(),
+                            onExpandedChange = {
+                                mostrarBL = it
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
+
                             BasicTextField(
                                 value = numeroBL,
                                 onValueChange = { texto ->
@@ -561,6 +636,8 @@ fun ComprasReservaScreen(
                                         .replace("\r", "")
                                         .replace("\t", "")
                                         .uppercase()
+
+                                    mostrarBL = true
                                 },
                                 singleLine = true,
                                 textStyle = MakitaTextStyles.FieldValue,
@@ -570,17 +647,22 @@ fun ComprasReservaScreen(
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         keyboardController?.hide()
-
-                                        if (numeroBL.isNotBlank()) {
-                                            scope.launch {
-                                                validarNumeroBL()
-                                            }
-                                        }
+                                        mostrarBL = false
                                     }
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
+                                    .background(Color(0xFFFFF9C4))
+                                    .menuAnchor()
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) {
+                                            mostrarBL = true
+                                        }
+                                    }
+                                    .padding(
+                                        horizontal = 8.dp,
+                                        vertical = 8.dp
+                                    ),
                                 decorationBox = { innerTextField ->
                                     Box {
                                         if (numeroBL.isEmpty()) {
@@ -594,24 +676,62 @@ fun ComprasReservaScreen(
                                     }
                                 }
                             )
+
+                            ExposedDropdownMenu(
+                                expanded = mostrarBL && blFiltrados.isNotEmpty(),
+                                onDismissRequest = {
+                                    mostrarBL = false
+                                }
+                            ) {
+                                blFiltrados.forEach { bl ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = bl,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        },
+                                        onClick = {
+
+                                            numeroBL = bl
+
+                                            numeroFactura = ""
+                                            socioNegocio = ""
+                                            numAtCard = ""
+
+                                            mostrarBL = false
+                                            keyboardController?.hide()
+
+                                            scope.launch {
+                                                buscarFacturasReserva()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // BOTONES LIMPIAR Y BUSCAR
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
 
-
                     OutlinedButton(
                         onClick = {
+
                             numeroFactura = ""
                             socioNegocio = ""
                             numAtCard = ""
                             numeroBL = ""
+
+                            mostrarBL = false
+                            facturasSeleccionadas = emptyList()
 
                             facturas = emptyList()
                             mensajeError = ""
@@ -627,6 +747,7 @@ fun ComprasReservaScreen(
                         ),
                         shape = RectangleShape
                     ) {
+
                         Icon(
                             imageVector = Icons.Default.CleaningServices,
                             contentDescription = "Limpiar"
@@ -634,16 +755,24 @@ fun ComprasReservaScreen(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        Text("LIMPIAR" ,
+                        Text(
+                            "LIMPIAR",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Button(
                         onClick = {
+                            keyboardController?.hide()
                             scope.launch {
+
+                                if (numeroBL.isNotBlank()) {
+                                    numeroFactura = ""
+                                }
+
                                 buscarFacturasReserva()
                             }
                         },
@@ -656,6 +785,7 @@ fun ComprasReservaScreen(
                         ),
                         shape = RectangleShape
                     ) {
+
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Buscar"
@@ -671,24 +801,23 @@ fun ComprasReservaScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    // BOTÓN LIMPIAR
-
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // LISTA DE FACTURAS DE RESERVA
+                // LISTA DE FACTURAS: OCUPA SOLO EL ESPACIO DISPONIBLE
 
+                val context = LocalContext.current
 
-
-
-                // LISTA DE FACTURAS DE RESERVA
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        bottom = 4.dp
+                    )
                 ) {
+
                     items(facturas) { item ->
 
                         val folio = item.DocNum.toString()
@@ -708,11 +837,13 @@ fun ComprasReservaScreen(
                                 containerColor = Color.White
                             )
                         ) {
+
                             Column(
                                 modifier = Modifier.padding(12.dp)
                             ) {
 
                                 // ENCABEZADO CON CHECKBOX
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -722,6 +853,7 @@ fun ComprasReservaScreen(
                                             vertical = 4.dp
                                         )
                                 ) {
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
@@ -737,9 +869,12 @@ fun ComprasReservaScreen(
                                         Text(
                                             text = try {
                                                 val fecha = item.DocDate?.take(10)
+
                                                 if (!fecha.isNullOrBlank()) {
                                                     java.time.LocalDate.parse(fecha).format(
-                                                        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                                                        java.time.format.DateTimeFormatter.ofPattern(
+                                                            "dd/MM/yyyy"
+                                                        )
                                                     )
                                                 } else {
                                                     ""
@@ -756,6 +891,7 @@ fun ComprasReservaScreen(
                                                 it.DocEntry == item.DocEntry
                                             },
                                             onCheckedChange = { marcado ->
+
                                                 facturasSeleccionadas =
                                                     if (marcado) {
                                                         facturasSeleccionadas + item
@@ -770,13 +906,16 @@ fun ComprasReservaScreen(
                                 }
 
                                 // RESTO DE LA TARJETA: NAVEGACIÓN AL DETALLE
+
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            navController.navigate(
-                                                "detalleFacturaReserva/${item.DocEntry}/${item.DocNum}"
-                                            )
+                                            Toast.makeText(
+                                                context,
+                                                "Para seleccionar esta factura, marque el checkbox.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         }
                                 ) {
 
@@ -841,7 +980,9 @@ fun ComprasReservaScreen(
                                                     minimumFractionDigits = 0
                                                     maximumFractionDigits = 0
                                                 }
-                                                .format(item.DocTotal?.toDoubleOrNull() ?: 0.0)
+                                                .format(
+                                                    item.DocTotal?.toDoubleOrNull() ?: 0.0
+                                                )
                                         }",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
@@ -852,9 +993,11 @@ fun ComprasReservaScreen(
                     }
                 }
 
-                // BOTÓN CONTINUAR FIJO EN LA PARTE INFERIOR
+                // BOTÓN CONTINUAR: SIEMPRE VISIBLE AL PIE
+
                 Button(
                     onClick = {
+
                         val docEntries = facturasSeleccionadas.joinToString(",") {
                             it.DocEntry.toString()
                         }
@@ -863,26 +1006,31 @@ fun ComprasReservaScreen(
                             it.DocNum.toString()
                         }
 
-                        val numeroBL = facturasSeleccionadas.first().U_BL.orEmpty()
+                        val numeroBLSeleccionado =
+                            facturasSeleccionadas.first().U_BL.orEmpty()
 
                         navController.navigate(
-                            "detalleFacturaReserva/$docEntries/$docNums/$numeroBL"
+                            "detalleFacturaReserva/$docEntries/$docNums/$numeroBLSeleccionado"
                         )
                     },
                     enabled = facturasSeleccionadas.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 8.dp)
+                        .padding(
+                            top = 6.dp,
+                            bottom = 8.dp
+                        )
                         .height(48.dp),
                     shape = RectangleShape
                 ) {
-                    Text("CONTINUAR (${facturasSeleccionadas.size})")
+                    Text(
+                        "CONTINUAR (${facturasSeleccionadas.size})",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-
             }
         }
     }
-
 
     if (showDialog) {
 
@@ -895,3 +1043,4 @@ fun ComprasReservaScreen(
         )
     }
 }
+

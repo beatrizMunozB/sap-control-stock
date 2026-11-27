@@ -419,11 +419,15 @@ fun AppNavigation() {
 
             val docEntrySAP = backStackEntry.arguments
                 ?.getString("docEntrySAP")
-                ?.toIntOrNull() ?: 0
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
 
             val docNum = backStackEntry.arguments
                 ?.getString("docNum")
-                ?.toIntOrNull() ?: 0
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
 
             RevisarIngresoMercanciaScreen(
                 navController = navController,
@@ -454,25 +458,32 @@ fun AppNavigation() {
 
 
 
+
         composable(
-            route = "lecturaIngresoMercancia/{idCabecera}/{docEntrySAP}/{docNum}"
+            route = "lecturaIngresoMercancia/{idCabeceras}/{docEntrySAP}/{docNum}"
         ) { backStackEntry ->
 
-            val idCabecera = backStackEntry.arguments
-                ?.getString("idCabecera")
-                ?.toIntOrNull() ?: 0
+            val idCabeceras = backStackEntry.arguments
+                ?.getString("idCabeceras")
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
 
             val docEntrySAP = backStackEntry.arguments
                 ?.getString("docEntrySAP")
-                ?.toIntOrNull() ?: 0
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
 
             val docNum = backStackEntry.arguments
                 ?.getString("docNum")
-                ?.toIntOrNull() ?: 0
+                ?.split(",")
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
 
             LecturaIngresoMercanciaScreen(
                 navController = navController,
-                idCabecera = idCabecera,
+                idCabeceras = idCabeceras,
                 docEntrySAP = docEntrySAP,
                 docNum = docNum
             )
